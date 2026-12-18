@@ -6,14 +6,17 @@ module mySplines
 	using ..TensorOperations
 	using ..Trapz
 
+	# 3D tensors T^{s1,s2,s3}_{l',l,k} (eq:colltermL), stored as banded tensor (BSplineKit) or as full array
 	AbstractBandedTensor = Union{BandedTensor3D,AbstractArray{Float64,3}}
 
+	# B-spline basis {B_l}, l = 1,...,N_v of order k (= order, i.e. piecewise polynomials of degree k-1) on [v_min,v_max]
 	struct BSplines1D
 		bsplines::RecombinedBSplineBasis
 		order::Int64
 		Nbsplines::Int64
 	end
 
+	# B-spline bases in the directions v_x, v_y, v_z (comp1, comp2, comp3), whose tensor product is the basis in v (eq:bsplinesbasis3D)
 	struct BSplines3D
 		bsplines_comp1::RecombinedBSplineBasis
 		bsplines_comp2::RecombinedBSplineBasis
@@ -27,12 +30,14 @@ module mySplines
 		Nbsplines::Int64
 	end
 
+	# Values B[n,l] = B_l(v_n) of the B-splines and of their first and second derivatives at given points v_n
 	struct EvaluationMatrices1D
 		B::SparseMatrixCSC{Float64,Int64}
 		B_deriv1::SparseMatrixCSC{Float64,Int64}
 		B_deriv2::SparseMatrixCSC{Float64,Int64}
 	end
 
+	# Evaluation matrices (see EvaluationMatrices1D) in the directions v_x, v_y, v_z
 	struct EvaluationMatrices3D
 		Bcomp1::SparseMatrixCSC{Float64,Int64}
 		Bcomp2::SparseMatrixCSC{Float64,Int64}
@@ -45,67 +50,77 @@ module mySplines
 		Bcomp3_deriv2::SparseMatrixCSC{Float64,Int64}
 	end
 
+	# Integrals over v of products of two B-splines (eq:mass_surface, eq:inhomopoisson_tensorsys, eq:galerkinmatrices)
 	struct GalerkinMatrices1D
-		M00::SparseMatrixCSC{Float64,Int64} # B_i(v)*B_j(v)
-		L00::SparseMatrixCSC{Float64,Int64} # Cholesky factor M00 = L00*L00' (up to a permutation)
-		M11::SparseMatrixCSC{Float64,Int64} # B'_i(v)*B'_j(v)
+		M::SparseMatrixCSC{Float64,Int64} # mass matrix, B_l'(v)*B_l(v)
+		L::SparseMatrixCSC{Float64,Int64} # Cholesky factor M = L*L' (up to a permutation)
+		S::SparseMatrixCSC{Float64,Int64} # stiffness matrix, dB_l'/dv*dB_l/dv
 	end
 
+	# Galerkin matrices (see GalerkinMatrices1D) in the directions v_x, v_y, v_z
 	mutable struct GalerkinMatrices3D
-		# B_i(v)*B_j(v)
-		Mcomp1_00::SparseMatrixCSC{Float64,Int64}
-		Mcomp2_00::SparseMatrixCSC{Float64,Int64}
-		Mcomp3_00::SparseMatrixCSC{Float64,Int64}
-		# Cholesky factors Mcompi_00 = Lcompi_00*Lcompi_00' (up to a permutation)
-		Lcomp1_00::SparseMatrixCSC{Float64,Int64}
-		Lcomp2_00::SparseMatrixCSC{Float64,Int64}
-		Lcomp3_00::SparseMatrixCSC{Float64,Int64}
-		# B'_i(v)*B'_j(v)
-		Mcomp1_11::SparseMatrixCSC{Float64,Int64}
-		Mcomp2_11::SparseMatrixCSC{Float64,Int64}
-		Mcomp3_11::SparseMatrixCSC{Float64,Int64}
+		# Mass matrices M, B_l'(v)*B_l(v)
+		Mcomp1::SparseMatrixCSC{Float64,Int64}
+		Mcomp2::SparseMatrixCSC{Float64,Int64}
+		Mcomp3::SparseMatrixCSC{Float64,Int64}
+		# Cholesky factors, M = L*L' (up to a permutation)
+		Lcomp1::SparseMatrixCSC{Float64,Int64}
+		Lcomp2::SparseMatrixCSC{Float64,Int64}
+		Lcomp3::SparseMatrixCSC{Float64,Int64}
+		# Stiffness matrices S, dB_l'/dv*dB_l/dv
+		Scomp1::SparseMatrixCSC{Float64,Int64}
+		Scomp2::SparseMatrixCSC{Float64,Int64}
+		Scomp3::SparseMatrixCSC{Float64,Int64}
 	end
 
+	# Integrals T^{s1,s2,s3}_{l',l,k} over v of products of three B-splines, where s1,s2,s3 are the orders of the derivatives
+	# (eq:colltermL), in the directions v_x, v_y, v_z. The indices belong to the test function (l'), to V or L (l), and to the
+	# Rosenbluth potential (k)
 	mutable struct GalerkinTensors3D
-		# B_i(v)*B_j(v)*B_k(v)
+		# T000: B_l'*B_l*B_k
 		Tcomp1_000::AbstractBandedTensor
 		Tcomp2_000::AbstractBandedTensor
 		Tcomp3_000::AbstractBandedTensor
-		# B'_i(v)*B_j(v)*B'_k(v)
+		# T101: dB_l'/dv*B_l*dB_k/dv
 		Tcomp1_101::AbstractBandedTensor
 		Tcomp2_101::AbstractBandedTensor
 		Tcomp3_101::AbstractBandedTensor
-		# B_i(v)*B'_j(v)*B'_k(v)
+		# T011: B_l'*dB_l/dv*dB_k/dv
 		Tcomp1_011::AbstractBandedTensor
 		Tcomp2_011::AbstractBandedTensor
 		Tcomp3_011::AbstractBandedTensor
-		# B'_i(v)*B'_j(v)*B''_k(v)
+		# T112: dB_l'/dv*dB_l/dv*d²B_k/dv²
 		Tcomp1_112::AbstractBandedTensor
 		Tcomp2_112::AbstractBandedTensor
 		Tcomp3_112::AbstractBandedTensor
 	end
 
+	# Integrals over v for the mass ∫V dv (eq:rho_vintegral) and for e1, e2 and the L-step (eq:galerkinmatrices)
 	struct DynamicalLowRankIntegrals1D
-		b0::Matrix{Float64} # Mass of B-splines
-		b1::SparseMatrixCSC{Float64,Int64} # Product of B-splines weighted by v
-		b2::SparseMatrixCSC{Float64,Int64} # Product of B-splines and 1st deriv.
+		intB::Matrix{Float64} # Integrals of the B-splines, size (1,N_v)
+		Mbar::SparseMatrixCSC{Float64,Int64} # M̄: B_l'(v)*v*B_l(v)
+		Mtilde::SparseMatrixCSC{Float64,Int64} # M̃: B_l'(v)*dB_l/dv
 	end
 
+	# Integrals (see DynamicalLowRankIntegrals1D) in the directions v_x, v_y, v_z
 	struct DynamicalLowRankIntegrals3D
-		# Masses of B-splines
-		b0comp1::Matrix{Float64}	
-		b0comp2::Matrix{Float64}	
-		b0comp3::Matrix{Float64}	
-		# Products of B-splines weighted by v
-		b1comp1::SparseMatrixCSC{Float64,Int64}
-		b1comp2::SparseMatrixCSC{Float64,Int64}
-		b1comp3::SparseMatrixCSC{Float64,Int64}
-		# Products of B-splines and 1st deriv.
-		b2comp1::SparseMatrixCSC{Float64,Int64}
-		b2comp2::SparseMatrixCSC{Float64,Int64}
-		b2comp3::SparseMatrixCSC{Float64,Int64}
+		# Integrals of the B-splines, each of size (1,N_v)
+		intBcomp1::Matrix{Float64}	
+		intBcomp2::Matrix{Float64}	
+		intBcomp3::Matrix{Float64}	
+		# M̄: B_l'(v)*v*B_l(v)
+		Mbarcomp1::SparseMatrixCSC{Float64,Int64}
+		Mbarcomp2::SparseMatrixCSC{Float64,Int64}
+		Mbarcomp3::SparseMatrixCSC{Float64,Int64}
+		# M̃: B_l'(v)*dB_l/dv
+		Mtildecomp1::SparseMatrixCSC{Float64,Int64}
+		Mtildecomp2::SparseMatrixCSC{Float64,Int64}
+		Mtildecomp3::SparseMatrixCSC{Float64,Int64}
 	end
 
+	# Parameters for the conjugate gradient solver of the Poisson equations for φ and ψ (alg:conjgrad_tensorsys): initial values
+	# for the inner coefficients, operators for the left-hand side of eq:inhomopoisson_tensorsys, tolerance tol_CG, and maximum
+	# number of iterations
 	mutable struct ConjugateGradientParameters
 		phicoefs_init::Array{Float64,N} where N <: Any
 		psicoefs_init::Array{Float64,N} where N <: Any
@@ -119,6 +134,8 @@ module mySplines
 	GalerkinMatrices = Union{GalerkinMatrices1D,GalerkinMatrices3D}
 	DynamicalLowRankIntegrals = Union{DynamicalLowRankIntegrals1D,DynamicalLowRankIntegrals3D}
 
+	# Parameters for the conjugate gradient solver with zero as initial value. Ns are the numbers of inner B-splines in each
+	# direction (N_v-2 each), r is the rank
 	function initialize_cg_parameters(Ns::NTuple{N,Int64},r::Int64,apply_operator_phi::Function,apply_operator_psi::Function,tolerance::Float64,max_iterations::Int64) where N <: Any
 
 		phicoefs_init = zeros(Ns...,r)
@@ -127,6 +144,8 @@ module mySplines
 	    return cg_params
 	end
 
+	# B-spline basis of the given order on the breakpoints x, which are the distinct knots of eq:knots, recombined to satisfy the
+	# boundary conditions boundconds (nothing: no conditions). Returns the basis and the number of B-splines
 	function _compute_bsplines(x::Vector{Float64},order::Int64,boundconds)
 
 		x_copy = copy(x)
@@ -139,6 +158,7 @@ module mySplines
 		return (recbsplines,Nrecbsplines)
 	end
 
+	# B-spline basis in one direction (1D)
 	function compute_bsplines(x::Vector{Float64},order::Int64,boundconds)
 
 		(bsplines,Nbsplines) = _compute_bsplines(x,order,boundconds)
@@ -146,6 +166,7 @@ module mySplines
 		return BSplines
 	end
 
+	# B-spline bases in three directions (3D), each with its own breakpoints, order and boundary conditions
 	function compute_bsplines(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64},orderx::Int64,ordery::Int64,orderz::Int64,bcondscomp1,bcondscomp2,bcondscomp3)
 
 		(bsplinesx,Nbsplinesx) = _compute_bsplines(x,orderx,bcondscomp1)
@@ -157,6 +178,7 @@ module mySplines
 		return BSplines
 	end
 
+	# Values at the points x_eval of the B-splines in one direction and of their first and second derivatives
 	function _compute_evaluation_matrices(x_eval::Vector{Float64},bsplines::RecombinedBSplineBasis)
 
 		B = collocation_matrix(bsplines,x_eval,SparseMatrixCSC{Float64})
@@ -166,6 +188,7 @@ module mySplines
 		return (B,B_deriv1,B_deriv2)
 	end
 
+	# Evaluation matrices for the points x (1D). The values of V at these points are B*Vcoefs
 	function compute_evaluation_matrices(x::Vector{Float64},BSplines::BSplines1D)
 
 		bsplines = BSplines.bsplines
@@ -175,6 +198,8 @@ module mySplines
 		return EvaluationMatrices
 	end
 
+	# Evaluation matrices for the tensor grid given by the points x, y, z (3D). The values of V on this grid are
+	# spttm(Vcoefs,Bcomp1,Bcomp2,Bcomp3)
 	function compute_evaluation_matrices(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64},BSplines::BSplines3D)
 
 		bsplinesx = BSplines.bsplines_comp1
@@ -188,39 +213,43 @@ module mySplines
 		return EvaluationMatrices
 	end
 
+	# Mass matrix M, its Cholesky factor L, and stiffness matrix S in one direction (eq:mass_surface, eq:inhomopoisson_tensorsys)
 	function _compute_galerkin_matrices(bsplines::RecombinedBSplineBasis)
 
-		M00 = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(0),Derivative(0))) )
-		L00 = compute_cholesky(M00)
-		M11 = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(1),Derivative(1))) )
+		M = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(0),Derivative(0))) )
+		L = compute_cholesky(M)
+		S = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(1),Derivative(1))) )
 
-		return (M00,L00,M11)
+		return (M,L,S)
 	end
 
+	# Galerkin matrices M, L, S (1D)
 	function compute_galerkin_matrices(BSplines::BSplines1D)
 
 		bsplines = BSplines.bsplines
-		(M00,L00,M11) = _compute_galerkin_matrices(bsplines)
+		(M,L,S) = _compute_galerkin_matrices(bsplines)
 
-		GalerkinMatrices = GalerkinMatrices1D(M00,L00,M11)
+		GalerkinMatrices = GalerkinMatrices1D(M,L,S)
 		return GalerkinMatrices
 	end
 
+	# Galerkin matrices M, L, S in the directions v_x, v_y, v_z (3D)
 	function compute_galerkin_matrices(BSplines::BSplines3D)
 
 		bsplinesx = BSplines.bsplines_comp1
 		bsplinesy = BSplines.bsplines_comp2
 		bsplinesz = BSplines.bsplines_comp3
 
-		(Mx00,Lx00,Mx11) = _compute_galerkin_matrices(bsplinesx)
-		(My00,Ly00,My11) = _compute_galerkin_matrices(bsplinesy)
-		(Mz00,Lz00,Mz11) = _compute_galerkin_matrices(bsplinesz)
+		(Mx,Lx,Sx) = _compute_galerkin_matrices(bsplinesx)
+		(My,Ly,Sy) = _compute_galerkin_matrices(bsplinesy)
+		(Mz,Lz,Sz) = _compute_galerkin_matrices(bsplinesz)
 
-		GalerkinMatrices = GalerkinMatrices3D(Mx00,My00,Mz00,Lx00,Ly00,Lz00,
-											  Mx11,My11,Mz11)
+		GalerkinMatrices = GalerkinMatrices3D(Mx,My,Mz,Lx,Ly,Lz,
+											  Sx,Sy,Sz)
 		return GalerkinMatrices
 	end
 
+	# Tensors T000, T101, T011, T112 in one direction, T^{s1,s2,s3}_{l',l,k} = ∫ B_l'^(s1) B_l^(s2) B_k^(s3) dv (eq:colltermL)
 	function _compute_galerkin_tensors(bsplines::RecombinedBSplineBasis)
 
 		T000 = galerkin_tensor(bsplines,(Derivative(0),Derivative(0),Derivative(0)))
@@ -231,6 +260,7 @@ module mySplines
 		return (T000,T101,T011,T112)
 	end
 
+	# Tensors T000, T101, T011, T112 in the directions v_x, v_y, v_z (3D)
 	function compute_galerkin_tensors(bsplines::BSplines3D)
 
 		bsplinesx = bsplines.bsplines_comp1
@@ -245,6 +275,9 @@ module mySplines
 		return GalerkinTensors
 	end
 
+	# Integrals in one direction: intB_l = ∫B_l dv, M̄_{l',l} = ∫B_l' v B_l dv and M̃_{l',l} = ∫B_l' dB_l/dv dv
+	# (eq:rho_vintegral, eq:galerkinmatrices). For the advection tests, the weight v in M̄ can be replaced by 1 (advection = "ones") or
+	# 0 ("zeros"); the default "off" gives the weight v of the VPFP equation
 	function _compute_dynlowrank_integrals(bsplines::RecombinedBSplineBasis,order::Int64;advection="off"::String)
 	
 		# Integrals are computed using gauss-legendre quadrature, the library BSplineKit
@@ -252,40 +285,42 @@ module mySplines
 		# polynomial of degree up to [2*order-2], where [order] is the order of the B-spline basis,
 		# which corresponds to piece-wise polynomials of order [order-1]. The default number of
 		# quadrature nodes in BSplineKit is computed using cld(x,y), which rounds x/y up to the
-		# nearest integer. For b1 with weight v, the degree of the integrand is [2*order-1]. However,
+		# nearest integer. For M̄ with weight v, the degree of the integrand is [2*order-1]. However,
 		# the rounding in cld(x,y) results in the same number of quadrature points for piece-wise polynomial
 		# integrands of degree [2*order-2] and [2*order-1].
 		# In conclusion: the default number of quadrature nodes in BSplineKit gives the exact value of all
-		# following variables, including b1 with weight v.
+		# following variables, including M̄ with weight v.
 		
 		advection = lowercase(advection)
 		
-		b0 = galerkin_projection(v->1,bsplines)
-		b0 = reshape(b0,(1,size(b0)...))
+		intB = galerkin_projection(v->1,bsplines)
+		intB = reshape(intB,(1,size(intB)...))
 		if advection == "off"
-			b1 = SparseMatrixCSC(galerkin_matrix(v->v,bsplines,(Derivative(0),Derivative(0))))
+			Mbar = SparseMatrixCSC(galerkin_matrix(v->v,bsplines,(Derivative(0),Derivative(0))))
 		elseif advection == "ones"
-			b1 = SparseMatrixCSC(galerkin_matrix(v->1,bsplines,(Derivative(0),Derivative(0))))
+			Mbar = SparseMatrixCSC(galerkin_matrix(v->1,bsplines,(Derivative(0),Derivative(0))))
 		elseif advection == "zeros"
-			b1 = SparseMatrixCSC(galerkin_matrix(v->0,bsplines,(Derivative(0),Derivative(0))))
+			Mbar = SparseMatrixCSC(galerkin_matrix(v->0,bsplines,(Derivative(0),Derivative(0))))
 		else
 			error("[ERROR] Invalid flag: advection = $(advection). \nAccepted values are 'off', 'ones', or zeros'.")
 		end
-		b2 = SparseMatrixCSC(galerkin_matrix(bsplines,(Derivative(0),Derivative(1))))
+		Mtilde = SparseMatrixCSC(galerkin_matrix(bsplines,(Derivative(0),Derivative(1))))
 
-		return (b0,b1,b2)
+		return (intB,Mbar,Mtilde)
 	end
 
+	# Integrals ∫B dv, M̄ and M̃ (1D)
 	function compute_dynlowrank_integrals(BSplines::BSplines1D;advection="off"::String)
 
 		bsplines = BSplines.bsplines
 		order = BSplines.order
-		(b0,b1,b2) = _compute_dynlowrank_integrals(bsplines,order;advection=advection)
+		(intB,Mbar,Mtilde) = _compute_dynlowrank_integrals(bsplines,order;advection=advection)
 
-		DynamicalLowRankIntegrals = DynamicalLowRankIntegrals1D(b0,b1,b2)
+		DynamicalLowRankIntegrals = DynamicalLowRankIntegrals1D(intB,Mbar,Mtilde)
 		return DynamicalLowRankIntegrals
 	end
 
+	# Integrals ∫B dv, M̄ and M̃ in the directions v_x, v_y, v_z (3D), where advection has one entry per direction
 	function compute_dynlowrank_integrals(BSplines::BSplines3D;advection=("off","off","off")::NTuple{3,String})
 
 		(advectionx,advectiony,advectionz) = advection
@@ -295,18 +330,18 @@ module mySplines
 		orderx = BSplines.order_comp1
 		ordery = BSplines.order_comp2
 		orderz = BSplines.order_comp3
-		(b0x,b1x,b2x) = _compute_dynlowrank_integrals(bsplinesx,orderx;advection=advectionx)
-		(b0y,b1y,b2y) = _compute_dynlowrank_integrals(bsplinesy,ordery;advection=advectiony)
-		(b0z,b1z,b2z) = _compute_dynlowrank_integrals(bsplinesz,orderz;advection=advectionz)
+		(intBx,Mbarx,Mtildex) = _compute_dynlowrank_integrals(bsplinesx,orderx;advection=advectionx)
+		(intBy,Mbary,Mtildey) = _compute_dynlowrank_integrals(bsplinesy,ordery;advection=advectiony)
+		(intBz,Mbarz,Mtildez) = _compute_dynlowrank_integrals(bsplinesz,orderz;advection=advectionz)
 
-		DynamicalLowRankIntegrals = DynamicalLowRankIntegrals3D(b0x,b0y,b0z,b1x,b1y,b1z,b2x,b2y,b2z)
+		DynamicalLowRankIntegrals = DynamicalLowRankIntegrals3D(intBx,intBy,intBz,Mbarx,Mbary,Mbarz,Mtildex,Mtildey,Mtildez)
 		return DynamicalLowRankIntegrals
 	end
 
+	# Cholesky factor L of a sparse symmetric positive definite matrix, M = L*Lᵀ. CHOLMOD permutes the rows and columns of M to
+	# keep the factor sparse; the permutation is included in the returned matrix, so that M = L*Lᵀ holds but L is triangular
+	# only up to this permutation
 	function compute_cholesky(M::SparseMatrixCSC)
-		# Computes the Cholesky factor of a sparse
-		# matrix (up to a permutation of the columns)
-
 	    (N1,N2) = size(M)
 	    @assert N1 == N2
 
@@ -318,43 +353,41 @@ module mySplines
 	    return Lp
 	end
 
-	function qr(Y::Matrix{Float64},GalerkinMatrices::GalerkinMatrices1D)
-		# Computes the QR decomposition with respect to
-		# the norm induced by the mass matrix M  
+	# QR decomposition V = Ṽ*R with respect to the inner product induced by the mass matrix M, Ṽᵀ*M*Ṽ = I (1D version of
+	# alg:U-orthonormal_basis). The columns of V and Ṽ are B-spline coefficients
+	function qr(V::Matrix{Float64},GalerkinMatrices::GalerkinMatrices1D)
+		L = GalerkinMatrices.L # Cholesky factor M = LL' (up to a permutation)
+		qrfac = LinearAlgebra.qr(L'*V)
 
-		L = GalerkinMatrices.L00 # Cholesky factor M = LL' (up to a permutation)
-		qrfac = LinearAlgebra.qr(L'*Y)
-
-		(Ynew,R) = (Matrix(qrfac.Q),qrfac.R)
-		Ynew = L'\Ynew
-		return (Ynew,R)
+		(Vtilde,R) = (Matrix(qrfac.Q),qrfac.R)
+		Vtilde = L'\Vtilde
+		return (Vtilde,R)
 	end
 
-	function qr(Y::Array{Float64,4},GalerkinMatrices::GalerkinMatrices3D)
-		# Computes the QR decomposition with respect to
-		# the norm induced by the mass matrices M1, M2, and M3  
-
+	# QR decomposition with respect to the inner product induced by the mass matrix M⊗M⊗M (3D, alg:U-orthonormal_basis with
+	# U_m = M in direction m), as needed for the orthonormal basis V̂ after the L-step (eq:thinQR). V and Ṽ are B-spline
+	# coefficients of size (N1,N2,N3,r); R is of size (r,r) and acts on the last index
+	function qr(V::Array{Float64,4},GalerkinMatrices::GalerkinMatrices3D)
 		# Cholesky factors Mi = Li*Li' (up to a permutation)
 		# in direction i = {1,2,3}
-		L1 = GalerkinMatrices.Lcomp1_00
-		L2 = GalerkinMatrices.Lcomp2_00
-		L3 = GalerkinMatrices.Lcomp3_00
+		L1 = GalerkinMatrices.Lcomp1
+		L2 = GalerkinMatrices.Lcomp2
+		L3 = GalerkinMatrices.Lcomp3
 
-		(N1,N2,N3,r) = size(Y) 
+		(N1,N2,N3,r) = size(V) 
 		dimens = [N1,N2,N3,r]
 		rowinds = [4]; colinds = [1,2,3]
-		LTY = tenmat(spttm(Y,L1',L2',L3'),row=rowinds,col=colinds)'
-		qrfac = LinearAlgebra.qr(LTY)
+		W = tenmat(spttm(V,L1',L2',L3'),row=rowinds,col=colinds)'
+		qrfac = LinearAlgebra.qr(W)
 
-		(Ynew,R) = (Matrix(qrfac.Q),qrfac.R)
-		Ynew = sptdm(matten(Ynew',rowinds,colinds,dimens),L1',L2',L3')
-		return (Ynew,R)
+		(Vtilde,R) = (Matrix(qrfac.Q),qrfac.R)
+		Vtilde = sptdm(matten(Vtilde',rowinds,colinds,dimens),L1',L2',L3')
+		return (Vtilde,R)
 	end
 
+	# Sequence of m-mode products Y = X ×1 A1 ×2 A2 ×3 A3, where X is of size (M1,M2,M3,r), Y is of size (N1,N2,N3,r), and
+	# A1, A2, A3 are sparse matrices of size (N1,M1), (N2,M2) and (N3,M3)
 	function spttm(X::AbstractArray{Float64,4},A1::AbstractMatrix,A2::AbstractMatrix,A3::AbstractMatrix)
-	    # Computes the sequence of n-mode products Y = X \times1 A1 \times2 A2 \times3 A3
-	    # where X is of size (M1,M2,M3,r), Y is of size (N1,N2,N3,r), and A1,A2,A3 are sparse
-	    # matrices of size (N1,M1), (N2,M2), and (N3,M3), respectively
 	    r = size(X)[end]
 		(N1,_) = size(A1)
 		(N2,M2) = size(A2)
@@ -371,40 +404,42 @@ module mySplines
 	    return Y
 	end
 
-	function sptdm(b::AbstractArray{Float64,3},A1::AbstractMatrix,A2::AbstractMatrix)
-	    # Solves the tensor linear system of equations X \times1 A1 \times2 A2 = b, 
-		# where X,b are of size (N1,N2,r) and A1,A2 are sparse matrices of size (N1,N1)
-		# and (N2,N2), respectively
-	    (N1,N2,r) = size(b)
+	# Solves the tensor linear system X ×1 U1 ×2 U2 = Y (alg:multilinear_system with d = 2), where X, Y are of size (N1,N2,r) and
+	# U1, U2 are sparse matrices of size (N1,N1) and (N2,N2). Used for the boundary coefficients (eq:mass_surface)
+	function sptdm(Y::AbstractArray{Float64,3},U1::AbstractMatrix,U2::AbstractMatrix)
+	    (N1,N2,r) = size(Y)
 	    dimens = [N1,N2,r]
 	
-	    X = deepcopy(b)
+	    X = deepcopy(Y)
 	    rowind = [1]; colinds = [2,3]
-	    X = matten( A1\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
+	    X = matten( U1\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
 	    rowind = [2]; colinds = [1,3]
-	    X = matten( A2\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
+	    X = matten( U2\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
 	
 	    return X
 	end
 
-	function sptdm(b::AbstractArray{Float64,4},A1::AbstractMatrix,A2::AbstractMatrix,A3::AbstractMatrix)
-	    # Solves the tensor linear system of equations X \times1 A1 \times2 A2 \times3 A3 = b
-	    # where X,b are of size (N1,N2,N3,r) and A1,A2,A3 are sparse matrices of size
-		# (N1,N1), (N2,N2), and (N3,N3), respectively
-	    (N1,N2,N3,r) = size(b)
+	# Solves the tensor linear system X ×1 U1 ×2 U2 ×3 U3 = Y (alg:multilinear_system with d = 3), where X, Y are of size
+	# (N1,N2,N3,r) and U1, U2, U3 are sparse matrices of size (N1,N1), (N2,N2) and (N3,N3). Used for the L-step (eq:L-equations2)
+	# and for Galerkin projections onto the B-splines
+	function sptdm(Y::AbstractArray{Float64,4},U1::AbstractMatrix,U2::AbstractMatrix,U3::AbstractMatrix)
+	    (N1,N2,N3,r) = size(Y)
 	    dimens = [N1,N2,N3,r]
 	
-	    X = deepcopy(b)
+	    X = deepcopy(Y)
 	    rowind = [1]; colinds = [2,3,4]
-	    X = matten( A1\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
+	    X = matten( U1\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
 	    rowind = [2]; colinds = [1,3,4]
-	    X = matten( A2\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
+	    X = matten( U2\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
 	    rowind = [3]; colinds = [1,2,4]
-	    X = matten( A3\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
+	    X = matten( U3\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
 	
 	    return X
 	end
 
+	# Contribution of a single 3D knot segment to the integrals computed by integrate_bsplines_gaussquad, added to output:
+	# integrand holds the values of the function at the quadrature points of the segment, ms are the indices of the segment, and
+	# ioffs the numbers of B-splines removed at the left boundary by boundary conditions
 	function _integrate_bsplines_gaussquad!(output::Array{Float64,3},integrand::Array{Float64,3},bsplines::NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},weights::NTuple{3,Vector{Float64}},ms::NTuple{3,Int64},ioffs::NTuple{3,Int64})
 
 		(bsplinesx,bsplinesy,bsplinesz) = bsplines
@@ -460,6 +495,9 @@ module mySplines
 		return output
 	end
 
+	# Integrals ∫ g(v) B_l1'(v_x) B_l2'(v_y) B_l3'(v_z) dv of the function g = integfunc(vx,vy,vz) with all B-splines, size (N1,N2,N3).
+	# quadpoints and quadweights are Gauss-Legendre points and weights on [-1,1] for each direction. Solving the mass matrix
+	# system with this right-hand side (sptdm) gives the B-spline coefficients of the projection of g
 	function integrate_bsplines_gaussquad(integfunc::Function,bsplines::NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},quadweights::NTuple{3,Vector{Float64}})
 		# Based on the 'galerkin_projection!()' function in the BSplineKit package
 
@@ -536,6 +574,10 @@ module mySplines
     	return output
 	end
 
+	# 5D integrals ∫ g(x1,y1,x2,y2,z2) B_l'(x1) B_l(y1) B_k1(x2) B_k2(y2) B_k3(z2) d(x1,y1,x2,y2,z2) with all B-splines, size
+	# (Nx1,Ny1,Nx2,Ny2,Nz2), where g = integfunc. With g = A(|v-v'|), (x1,y1) as coordinates of v on a face of the domain and
+	# (x2,y2,z2) = v', this is the boundary tensor T_{l',l,k1,k2,k3} of eq:mass_surface2 without the factor c.
+	# derivs are the orders of the derivatives of the B-splines in each direction
 	function integrate_bsplines_gaussquad2(integfunc::Function,bsplines::NTuple{5,RecombinedBSplineBasis},quadpoints::NTuple{5,Vector{Float64}},quadweights::NTuple{5,Vector{Float64}},derivs::NTuple{5,BSplineKit.Derivative})
 		# Based on the 'galerkin_projection!()' function in the BSplineKit package
 
@@ -650,7 +692,7 @@ module mySplines
 							end
 
 							integrand .= integfunc(x1s,y1s,x2s,y2s,z2s)
-							TensorOperations.@tensor temp[k1,k2,k3,k4,k5] = integrand[l1,l2,l3,l4,l5] * Bx1_weighted[l1,k1] * By1_weighted[l2,k2] * Bx2_weighted[l3,k3] * By2_weighted[l4,k4] * Bz2_weighted[l5,k5]
+							TensorOperations.@tensor temp[lp,l,k1,k2,k3] = integrand[q1,q2,q3,q4,q5] * Bx1_weighted[q1,lp] * By1_weighted[q2,l] * Bx2_weighted[q3,k1] * By2_weighted[q4,k2] * Bz2_weighted[q5,k3]
 							output[i1inds,i2inds,i3inds,i4inds,i5inds] += temp
 						end
 					end
@@ -661,6 +703,7 @@ module mySplines
     	return output
 	end
 
+	# The same integrals without derivatives of the B-splines
 	function integrate_bsplines_gaussquad2(integfunc::Function,bsplines::NTuple{5,RecombinedBSplineBasis},quadpoints::NTuple{5,Vector{Float64}},quadweights::NTuple{5,Vector{Float64}})
 
 		derivsx1 = Derivative(0); derivsy1 = Derivative(0);
@@ -726,7 +769,7 @@ module mySplines
 						for m1 = 1:nsegs[1]
 							(x1s,Bx1,i1inds) = (segs[1][1][m1],segs[1][2][m1],segs[1][3][m1])
 							integrand .= integfunc(x1s,y1s,x2s,y2s,z2s)
-							TensorOperations.@tensor temp[k1,k2,k3,k4,k5] = integrand[l1,l2,l3,l4,l5] * Bx1[l1,k1] * By1[l2,k2] * Bx2[l3,k3] * By2[l4,k4] * Bz2[l5,k5]
+							TensorOperations.@tensor temp[lp,l,k1,k2,k3] = integrand[q1,q2,q3,q4,q5] * Bx1[q1,lp] * By1[q2,l] * Bx2[q3,k1] * By2[q4,k2] * Bz2[q5,k3]
 							@views output[i1inds,i2inds,i3inds,i4inds,i5inds] .+= temp
 						end
 					end
@@ -740,64 +783,72 @@ module mySplines
 		return output
 	end
 
+	# Applies the operator on the left-hand side of eq:inhomopoisson_tensorsys to the inner coefficients X, size (Nx-2,Ny-2,Nz-2):
+	# only the entries l',l = 2,...,N_v-1 of the mass and stiffness matrices enter
 	function apply_poisson1_tenop_nobconds(X::Array{Float64,3},GalerkinMatrices::GalerkinMatrices3D)
-		Nx = size(GalerkinMatrices.Mcomp1_00)[1]
-		Ny = size(GalerkinMatrices.Mcomp2_00)[1]
-		Nz = size(GalerkinMatrices.Mcomp3_00)[1]
-	    Mx = view(GalerkinMatrices.Mcomp1_00, 2:Nx-1, 2:Nx-1)
-	    My = view(GalerkinMatrices.Mcomp2_00, 2:Ny-1, 2:Ny-1)
-	    Mz = view(GalerkinMatrices.Mcomp3_00, 2:Nz-1, 2:Nz-1)
-	    S1x = view(GalerkinMatrices.Mcomp1_11, 2:Nx-1, 2:Nx-1)
-	    S1y = view(GalerkinMatrices.Mcomp2_11, 2:Ny-1, 2:Ny-1)
-	    S1z = view(GalerkinMatrices.Mcomp3_11, 2:Nz-1, 2:Nz-1)
+		Nx = size(GalerkinMatrices.Mcomp1)[1]
+		Ny = size(GalerkinMatrices.Mcomp2)[1]
+		Nz = size(GalerkinMatrices.Mcomp3)[1]
+	    Mx = view(GalerkinMatrices.Mcomp1, 2:Nx-1, 2:Nx-1)
+	    My = view(GalerkinMatrices.Mcomp2, 2:Ny-1, 2:Ny-1)
+	    Mz = view(GalerkinMatrices.Mcomp3, 2:Nz-1, 2:Nz-1)
+	    Sx = view(GalerkinMatrices.Scomp1, 2:Nx-1, 2:Nx-1)
+	    Sy = view(GalerkinMatrices.Scomp2, 2:Ny-1, 2:Ny-1)
+	    Sz = view(GalerkinMatrices.Scomp3, 2:Nz-1, 2:Nz-1)
 
-		Y = apply_poisson1_tenop(X,Mx,My,Mz,S1x,S1y,S1z)
+		Y = apply_poisson1_tenop(X,Mx,My,Mz,Sx,Sy,Sz)
 	    return Y
 	end
 
+	# Y = X ×1 S ×2 M ×3 M + X ×1 M ×2 S ×3 M + X ×1 M ×2 M ×3 S with the given mass matrices Mx, My, Mz and stiffness matrices
+	# Sx, Sy, Sz (operator 𝒜 in alg:conjgrad_tensorsys, left-hand side of eq:inhomopoisson_tensorsys)
 	function apply_poisson1_tenop(X::Array{Float64,3},Mx::AbstractMatrix{Float64},My::AbstractMatrix{Float64},Mz::AbstractMatrix{Float64},
-								  S1x::AbstractMatrix{Float64},S1y::AbstractMatrix{Float64},S1z::AbstractMatrix{Float64})
+								  Sx::AbstractMatrix{Float64},Sy::AbstractMatrix{Float64},Sz::AbstractMatrix{Float64})
 		TensorOperations.@tensor begin	
-			Y[n1,n2,n3] := (X[m1,m2,m3] * S1x[n1,m1] * My[n2,m2] * Mz[n3,m3]) +
-			               (X[m1,m2,m3] * Mx[n1,m1] * S1y[n2,m2] * Mz[n3,m3]) +
-			               (X[m1,m2,m3] * Mx[n1,m1] * My[n2,m2] * S1z[n3,m3])
+			Y[lp1,lp2,lp3] := (X[l1,l2,l3] * Sx[lp1,l1] * My[lp2,l2] * Mz[lp3,l3]) +
+			                  (X[l1,l2,l3] * Mx[lp1,l1] * Sy[lp2,l2] * Mz[lp3,l3]) +
+			                  (X[l1,l2,l3] * Mx[lp1,l1] * My[lp2,l2] * Sz[lp3,l3])
 		end
 	    return Y
 	end
 
-	# CG for 3D arrays
-	function conjugate_gradient(x0::AbstractArray{Float64,3},b::AbstractArray{Float64,3},GalerkinMatrices::GalerkinMatrices3D;apply_operator=apply_poisson1_tenop_nobconds::Function,tol=1e-9::Float64,maxiters=500::Int64)
-	    (N1,N2,N3) = size(x0)
-	    xi = zeros((N1,N2,N3))
-		conjugate_gradient!(xi,x0,b,GalerkinMatrices;apply_operator=apply_operator,tol=tol,maxiters=maxiters)
-		return xi
+	# Conjugate gradient method, see conjugate_gradient!, with the solution as return value. The solution is accumulated from
+	# zero, so that only X0 = 0 gives the correct result; the solver always uses this initial value
+	function conjugate_gradient(X0::AbstractArray{Float64,3},Y::AbstractArray{Float64,3},GalerkinMatrices::GalerkinMatrices3D;apply_operator=apply_poisson1_tenop_nobconds::Function,tol=1e-9::Float64,maxiters=500::Int64)
+	    (N1,N2,N3) = size(X0)
+	    X = zeros((N1,N2,N3))
+		conjugate_gradient!(X,X0,Y,GalerkinMatrices;apply_operator=apply_operator,tol=tol,maxiters=maxiters)
+		return X
 	end
 
-	function conjugate_gradient!(xi::AbstractArray{Float64,3},x0::AbstractArray{Float64,3},b::AbstractArray{Float64,3},GalerkinMatrices::GalerkinMatrices3D;apply_operator=apply_poisson1_tenop_nobconds::Function,tol=1e-9::Float64,maxiters=500::Int64)
-	    (N1,N2,N3) = size(x0)
+	# Conjugate gradient method for the tensor linear system 𝒜(X) = Y (alg:conjgrad_tensorsys), where 𝒜 = apply_operator and X0 is
+	# the initial value. X, R, P, alpha, beta are the quantities 𝒳_k, ℛ_k, 𝒫_k, α_k, β_k of the algorithm. Stops when
+	# sqrt(<R,𝒜(R)>) < tol. The updates are added to X, which must therefore contain X0 or, for X0 = 0, zeros on entry
+	function conjugate_gradient!(X::AbstractArray{Float64,3},X0::AbstractArray{Float64,3},Y::AbstractArray{Float64,3},GalerkinMatrices::GalerkinMatrices3D;apply_operator=apply_poisson1_tenop_nobconds::Function,tol=1e-9::Float64,maxiters=500::Int64)
+	    (N1,N2,N3) = size(X0)
 	    NDom = N1*N2*N3
 	    iters = 0
-		Ax0 = apply_operator(x0,GalerkinMatrices)
-		ri = reshape(b .- Ax0,(NDom,))
-		di = zeros((NDom,))
-		betai = 0.0
+		AX0 = apply_operator(X0,GalerkinMatrices)
+		R = reshape(Y .- AX0,(NDom,))
+		P = zeros((NDom,))
+		beta = 0.0
 		i = 0
 		while i < maxiters
-			di = ri .+ betai*di
-			di_reshp = reshape(di,(N1,N2,N3))
-			Adi = reshape(apply_operator(di_reshp,GalerkinMatrices),(NDom,))
-			riri = dot(ri,ri)
-			alphai = riri/dot(di,Adi)
-			xi .= xi .+ alphai*di_reshp
-			ri = ri .- alphai*Adi
-			ri_reshp = reshape(ri,(N1,N2,N3))
-			Ari = reshape(apply_operator(ri_reshp,GalerkinMatrices),(NDom,))
-			error = sqrt(dot(ri,Ari))
+			P = R .+ beta*P
+			P_reshp = reshape(P,(N1,N2,N3))
+			AP = reshape(apply_operator(P_reshp,GalerkinMatrices),(NDom,))
+			RR = dot(R,R)
+			alpha = RR/dot(P,AP)
+			X .= X .+ alpha*P_reshp
+			R = R .- alpha*AP
+			R_reshp = reshape(R,(N1,N2,N3))
+			AR = reshape(apply_operator(R_reshp,GalerkinMatrices),(NDom,))
+			error = sqrt(dot(R,AR))
 			if error < tol
 				#println("Converged after $(i) iterations")
 				break
 			end
-			betai = dot(ri,ri)/riri
+			beta = dot(R,R)/RR
 			i = i + 1
 		end
 		iters = i
@@ -805,6 +856,4 @@ module mySplines
 			println("Error: CG failed to converge within $(maxiters) iterations!")
 		end
 	end
-
-	# CG for 4D arrays
 end

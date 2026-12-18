@@ -19,7 +19,7 @@ ranks = plotdata["rank"]
 equilerrors = plotdata["equilerror"]
 t_f = plotdata["t_f"] # times at which the isosurfaces are plotted
 v_eval = plotdata["v"]
-fMu_vproj = plotdata["f"]
+f_vproj = plotdata["f"]
 
 Nx = 32 # for the file names
 num_Nvs = length(Nvs)
@@ -90,13 +90,14 @@ margin = PlotlyJS.attr(l=0,r=0,b=0,t=0)
 # Set zoomfac smaller -> zoom in, larger -> zoom out
 zoomfac = 0.75
 camera = PlotlyJS.attr(eye=PlotlyJS.attr(x=zoomfac*1.5,y=-zoomfac*2.1,z=zoomfac*0.2),center=PlotlyJS.attr(x=-0.16,y=0,z=-0.15))
+# Axis of the isosurface plots for the component x, y or z of v
 vaxis(component) = PlotlyJS.attr(title_text="v<sub>$(component)</sub>",tickfont=PlotlyJS.attr(size=isoticksize),title_font=PlotlyJS.attr(size=isotextsize))
 isocolorbar = PlotlyJS.attr(nticks=8,tickfont=PlotlyJS.attr(size=colorticksize))
 (VX,VY,VZ) = PlotlyJS.mgrid(v_eval,v_eval,v_eval)
 
 for i in eachindex(t_f)
     uplim = i == 1 ? 0.082 : 0.021 # upper limit of the color scale
-    p = PlotlyJS.plot(PlotlyJS.isosurface(x=VX[:],y=VY[:],z=VZ[:],value=fMu_vproj[:,:,:,i][:],opacity=0.5,surface_count=10,isomin=1e-3,
+    p = PlotlyJS.plot(PlotlyJS.isosurface(x=VX[:],y=VY[:],z=VZ[:],value=f_vproj[:,:,:,i][:],opacity=0.5,surface_count=10,isomin=1e-3,
                                           caps=PlotlyJS.attr(x_show=false,y_show=false),showscale=true,colorbar=isocolorbar,cmin=0.0,cmax=uplim))
     PlotlyJS.relayout!(p,scene_camera=camera,width=width,height=height,margin=margin)
     PlotlyJS.update_scenes!(p,xaxis=vaxis("x"),yaxis=vaxis("y"),zaxis=vaxis("z"))

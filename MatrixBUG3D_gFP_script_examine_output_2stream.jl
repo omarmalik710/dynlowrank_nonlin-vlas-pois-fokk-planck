@@ -20,7 +20,7 @@ ranks = plotdata["rank"]
 t_f = plotdata["t_f"] # times at which f is plotted
 (x_min,x_max) = (0.0,plotdata["Lx"])
 (v_min,v_max) = extrema(plotdata["v"])
-fMu_xvproj = plotdata["f"]
+f_xvproj = plotdata["f"]
 
 Nx = 32 # for the file names
 num_knudsInvs = length(knudsInvs)
@@ -83,7 +83,7 @@ fmax = 0.20
 for i = 1:num_knudsInvs
     for j in eachindex(t_f)
         figure(figsize=(8,6))
-        p = imshow(fMu_xvproj[:,:,j,i]',vmin=fmin,vmax=fmax,extent=[x_min,x_max,v_min,v_max])
+        p = imshow(f_xvproj[:,:,j,i]',vmin=fmin,vmax=fmax,extent=[x_min,x_max,v_min,v_max])
         xlabel("\$x\$",size=textsize)
         ylabel("\$v_x\$",size=textsize)
         title("\$ \\mathrm{Kn}^{-1} = $(knudsInvs[i]/(4*pi)) , t = $(t_f[j]) \$",size=textsize)

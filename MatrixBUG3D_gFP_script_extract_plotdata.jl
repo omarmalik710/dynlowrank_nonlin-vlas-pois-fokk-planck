@@ -31,16 +31,17 @@ const plotdata_path = get(ENV,"PLOTDATA_DIR",joinpath(@__DIR__,"plotdata"))
 const v_max = 8.0
 const v_min = -v_max
 const Nx = 32
-const cg_tol = 1e-5
+const tol_CG = 1e-5
 const v_eval = collect(range(v_min,v_max,length=61)) # points at which the projections of f are evaluated
 
 # Directory of the run with the given parameters
-function run_directory(testname,splineorder,Nv_knots,time_final,dt,knudsInv,truncsvd_tol)
-    path = "$(saveddata_path)/$(testname)_rosbluth_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Nx)$(Nx)_Nvknots$(Nv_knots)$(Nv_knots)$(Nv_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(truncsvd_tol)_tolcg$(cg_tol)"
+function run_directory(testname,splineorder,Nv_knots,time_final,dt,knudsInv,tol_rank)
+    path = "$(saveddata_path)/$(testname)_rosbluth_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Nx)$(Nx)_Nvknots$(Nv_knots)$(Nv_knots)$(Nv_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(tol_rank)_tolcg$(tol_CG)"
     isdir(path) || error("No simulation results in $(path). Set SAVEDDATA_DIR to the directory of the results, see README.md")
     return path
 end
 
+# Quantity saved by MatrixBUG3D_gFP_script.jl in the file name.jld
 load_result(path,name) = load("$(path)/$(name).jld")["data"]
 
 # Time steps at which the projections of f are saved: 1, interval, 2*interval, ..., Nt
@@ -50,12 +51,13 @@ function saved_timesteps(interval,Nt)
     return timestamps
 end
 
+# B-splines of the runs, the same in all three directions of v
 init_bsplines_v(Nv_knots,splineorder) = Initialize.init_bsplines(v_min,v_max,Nv_knots,splineorder,
                                                                  v_min,v_max,Nv_knots,splineorder,
                                                                  v_min,v_max,Nv_knots,splineorder,
                                                                  Nothing(),Nothing(),Nothing())
 
-# Equilibrium state f_eq(v) (constant in x)
+# Equilibrium state f_eq(v) (eq:equilibrium_state, eq:equilibrium_experiment1; constant in x) for the mass m and the temperature T
 function compute_fequil(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64},m::Float64,T::Float64)
     vx = reshape(vx,(length(vx),1,1))
     vy = reshape(vy,(1,length(vy),1))
@@ -64,22 +66,22 @@ function compute_fequil(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float
     return feq
 end
 
-# Projection of f onto v-space at all saved time steps, size (61,61,61,num_timestamps)
+# Projection of f onto v-space (average over x) at all saved time steps, size (61,61,61,num_timestamps)
 function compute_fvproj(path,Nv_knots,splineorder)
     Bv = mySplines.compute_evaluation_matrices(v_eval,v_eval,v_eval,init_bsplines_v(Nv_knots,splineorder)).Bcomp1
-    fMu_vprojcoefs = load_result(path,"fMu_vprojcoefs_timestamps")
-    TensorOperations.@tensor fMu_vproj[n1,n2,n3,t] := fMu_vprojcoefs[l1,l2,l3,t] * Bv[n1,l1] * Bv[n2,l2] * Bv[n3,l3]
-    return fMu_vproj
+    f_vprojcoefs = load_result(path,"fMu_vprojcoefs_timestamps")
+    TensorOperations.@tensor f_vproj[n1,n2,n3,t] := f_vprojcoefs[l1,l2,l3,t] * Bv[n1,l1] * Bv[n2,l2] * Bv[n3,l3]
+    return f_vproj
 end
 
-# Projection of f onto (x,v_x)-space at the first num_timestamps saved time steps, size (Nx,61,num_timestamps)
+# Projection of f onto (x,v_x)-space (average over y and z, integral over v_y and v_z) at the first num_timestamps saved time steps, size (Nx,61,num_timestamps)
 function compute_fxvproj(path,Nv_knots,splineorder,num_timestamps)
     BSplines_v = init_bsplines_v(Nv_knots,splineorder)
     Bvx = mySplines.compute_evaluation_matrices(v_eval,v_eval,v_eval,BSplines_v).Bcomp1
-    b0vy = mySplines.compute_dynlowrank_integrals(BSplines_v).b0comp2
-    fMu_xvprojcoefs = load_result(path,"fMu_xvprojcoefs_timestamps")[:,:,:,1:num_timestamps]
-    TensorOperations.@tensor fMu_xvproj[m1,n1,n2,t] := fMu_xvprojcoefs[m1,k1,k2,t] * Bvx[n1,k1] * b0vy[n2,k2]
-    return dropdims(fMu_xvproj,dims=3)
+    intBvy = mySplines.compute_dynlowrank_integrals(BSplines_v).intBcomp2
+    f_xvprojcoefs = load_result(path,"fMu_xvprojcoefs_timestamps")[:,:,:,1:num_timestamps]
+    TensorOperations.@tensor f_xvproj[m1,n1,n2,t] := f_xvprojcoefs[m1,l1,l2,t] * Bvx[n1,l1] * intBvy[n2,l2]
+    return dropdims(f_xvproj,dims=3)
 end
 
 ### Experiment 1 (equilibrium): testcase = 0, knudsInv = 4*pi ###
@@ -92,12 +94,13 @@ function extract_equilibrium(splineorder,Nv)
     path = run_directory("equilibrium",splineorder,Nv_knots,250,dt_equil,4*pi,1e-6)
     masses = load_result(path,"masses")
     ranks = load_result(path,"ranks")
-    fMu_vproj = compute_fvproj(path,Nv_knots,splineorder)
+    f_vproj = compute_fvproj(path,Nv_knots,splineorder)
     fequil = compute_fequil(v_eval,v_eval,v_eval,1.0,33/16)
-    equilerrors = maximum(abs.(fMu_vproj .- fequil),dims=(1,2,3))[:]
-    return (abs.(masses[1] .- masses[timestamps_equil]),ranks[timestamps_equil],equilerrors,fMu_vproj)
+    equilerrors = maximum(abs.(f_vproj .- fequil),dims=(1,2,3))[:]
+    return (abs.(masses[1] .- masses[timestamps_equil]),ranks[timestamps_equil],equilerrors,f_vproj)
 end
 
+# Values for the comparison of various numbers N_v of B-splines, incl. f at some times.
 # Required runs: splineorder = 3 with 19, 29 and 59 knots, i.e. Nv = 20, 30 and 60 B-splines
 function extract_equil_Nvs()
     splineorder = 3
@@ -115,6 +118,7 @@ function extract_equil_Nvs()
                 "f" => results[end][4][:,:,:,inds])
 end
 
+# Values for the comparison of various B-spline orders k.
 # Required runs: (splineorder,knots) = (3,29), (4,28), (5,27), (6,26), i.e. Nv = 30 B-splines
 function extract_equil_orders()
     splineorders = [3,4,5,6]
@@ -129,6 +133,7 @@ function extract_equil_orders()
 end
 
 ### Experiment 2 (linear Landau damping) ###
+# Electric energy 1/2 ∫|E|² dx, change of the mass, rank, L² difference of consecutive time steps, and f-f_0 in (x,v_x)-space.
 # Required runs: testcase = 1, splineorder = 3 with (knudsInv,knots) = (0,59), (4*pi,29), (8*pi,29)
 function extract_linlan()
     splineorder = 3
@@ -139,11 +144,11 @@ function extract_linlan()
     timestamps = saved_timesteps(50,Nt)
     inds = [2,12,length(timestamps)] # saved time steps at which f-f0 is plotted
 
-    aMu = 1.0; alphaMu = 0.01
-    Lx = 2*pi/aMu
+    a = 1.0; alpha = 0.01
+    Lx = 2*pi/a
     x = Initialize.init_domain_period(0.0,Lx,Nx,0.0,Lx,Nx,0.0,Lx,Nx).comp1
     # Projection of the initial value onto (x,v_x)-space
-    fMu0_xvproj = (1 .+ alphaMu*cos.(aMu*x)) .* (1/sqrt(2*pi) * exp.(-v_eval.^2/2))'
+    f0_xvproj = (1 .+ alpha*cos.(a*x)) .* (1/sqrt(2*pi) * exp.(-v_eval.^2/2))'
 
     num_runs = length(knudsInvs)
     energy = zeros((Nt+1,num_runs))
@@ -159,7 +164,7 @@ function extract_linlan()
         massdiff[:,i] = abs.(masses[1] .- masses[timestamps])
         rank[:,i] = load_result(path,"ranks")[timestamps]
         L2diff[:,i] = load_result(path,"L2errors")[timestamps]
-        fdiff[:,:,:,i] = compute_fxvproj(path,Nv_knots,splineorder,length(timestamps))[:,:,inds] .- fMu0_xvproj
+        fdiff[:,:,:,i] = compute_fxvproj(path,Nv_knots,splineorder,length(timestamps))[:,:,inds] .- f0_xvproj
     end
     return Dict("splineorder" => splineorder,
                 "knudsInvs" => knudsInvs,
@@ -179,6 +184,7 @@ function extract_linlan()
 end
 
 ### Experiment 3 (two-stream instability) ###
+# Electric energy 1/2 ∫|E|² dx, change of the mass, rank, and f in (x,v_x)-space.
 # Required runs: testcase = 2, splineorder = 3 with 29 knots, knudsInv = 0, pi, 2*pi, 4*pi.
 # The plots end at t = 35, so that the runs need at least 3500 of the 4000 time steps
 function extract_2stream()
@@ -191,8 +197,8 @@ function extract_2stream()
     timestamps = saved_timesteps(50,Nt)
     inds = [1,5,10,30,60,71] # saved time steps at which f is plotted
 
-    aMu = 0.2
-    Lx = 2*pi/aMu
+    a = 0.2
+    Lx = 2*pi/a
     x = Initialize.init_domain_period(0.0,Lx,Nx,0.0,Lx,Nx,0.0,Lx,Nx).comp1
 
     num_runs = length(knudsInvs)

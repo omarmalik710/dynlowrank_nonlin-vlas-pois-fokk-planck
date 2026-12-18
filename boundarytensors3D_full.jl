@@ -1,8 +1,8 @@
 # Computes the full 5D boundary tensors of the 3D Rosenbluth potentials
 #   phi(v) = -1/(4pi) int f(w)/|v-w| dw,   psi(v) = -1/(8pi) int |v-w| f(w) dw
 # on the face v_z = v_min (xy0),
-#   T[n1,n2,k1,k2,k3] = int B_n1(x1) B_n2(y1) K((x1,y1,v_min),(x2,y2,z2)) B_k1(x2) B_k2(y2) B_k3(z2),
-# with K = 1/|v1-v2| (phi) or K = |v1-v2| (psi), and stores them as raw column-major Float64 files
+#   T[lp,l,k1,k2,k3] = int B_lp(x1) B_l(y1) K((x1,y1,v_min),(x2,y2,z2)) B_k1(x2) B_k2(y2) B_k3(z2),
+# i.e. eq:mass_surface2, with K = 1/|v1-v2| (phi) or K = |v1-v2| (psi), and stores them as raw column-major Float64 files
 # (N^5 entries, 8 N^5 bytes each). The other five faces follow by symmetry (same B-splines in all
 # directions, v_min = -v_max), see InhomoDirichlet.BoundaryTensors3D_Rosbluth_Face. The tensors are
 # loaded by poisson3D_fourier-vs-bsplines.jl.

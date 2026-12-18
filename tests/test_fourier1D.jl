@@ -6,6 +6,8 @@ using ..Initialize
 using ..Fourier
 using ..InnerProducts
 
+# Compares the gradient, the solution of Poisson's equation and the inner products e3 = <X,dX/dx> and e4 = <X,E X>
+# in the Fourier basis with exact values
 runtests_fourier1D(;tolerance=1e-10::Float64) = @testset verbose = true "[1D] TESTS FOR FOURIER BASIS" begin
 
     @testset "Derivatives and Poisson" begin
@@ -57,13 +59,13 @@ runtests_fourier1D(;tolerance=1e-10::Float64) = @testset verbose = true "[1D] TE
 
         fxs = zeros((Nx,r))
         dfxs = zeros((Nx,r))
-        c2fd2f_true = zeros((r,r))
-        d3fdfE_true = zeros((r,r))
+        e3fd2f_true = zeros((r,r))
+        e4fdfE_true = zeros((r,r))
         for i = 1:r
             fxs[:,i] = sin.(i*a*x)
             dfxs[:,i] = i*a*cos.(i*a*x)
-            c2fd2f_true[i,i] = -a*(i^2)*pi
-            # Construct true value of d3(f,f,E), obtained using Mathematica
+            e3fd2f_true[i,i] = -a*(i^2)*pi
+            # Construct true value of e4(f,f,E), obtained using Mathematica
             for j = 1:r
                 tempsum = 0.0
                 if k == i + j
@@ -78,22 +80,22 @@ runtests_fourier1D(;tolerance=1e-10::Float64) = @testset verbose = true "[1D] TE
                 if k == -i - j
                     tempsum = tempsum - 1
                 end
-                d3fdfE_true[i,j] = alpha*j*0.25*x_max*a*tempsum
+                e4fdfE_true[i,j] = alpha*j*0.25*x_max*a*tempsum
             end
         end
 
-        c2fdf = InnerProducts.compute_c2(fxs,fxs,FourierCoefsGradient_x)*dx
-        c2fd2f = InnerProducts.compute_c2(fxs,dfxs,FourierCoefsGradient_x)*dx
-        d3fdfE = InnerProducts.compute_d3(fxs,dfxs,Ex)*dx
-        error_c2fdf = norm(c2fdf)/sqrt(r*r)
-        error_c2fd2f = norm(c2fd2f_true.-c2fd2f)/norm(c2fd2f_true)
-        error_d3fdfE = norm(d3fdfE_true.-d3fdfE)/norm(d3fdfE_true)
-        @test error_c2fdf <= tolerance
-        @test error_c2fd2f <= tolerance
-        @test error_d3fdfE <= tolerance
-        #println("error_c2fdf = ",error_c2fdf)
-        #println("error_c2fd2f = ",error_c2fd2f)
-        #println("error_d3fdfE = ",error_d3fdfE)
+        e3fdf = InnerProducts.compute_e3(fxs,fxs,FourierCoefsGradient_x)*dx
+        e3fd2f = InnerProducts.compute_e3(fxs,dfxs,FourierCoefsGradient_x)*dx
+        e4fdfE = InnerProducts.compute_e4(fxs,dfxs,Ex)*dx
+        error_e3fdf = norm(e3fdf)/sqrt(r*r)
+        error_e3fd2f = norm(e3fd2f_true.-e3fd2f)/norm(e3fd2f_true)
+        error_e4fdfE = norm(e4fdfE_true.-e4fdfE)/norm(e4fdfE_true)
+        @test error_e3fdf <= tolerance
+        @test error_e3fd2f <= tolerance
+        @test error_e4fdfE <= tolerance
+        #println("error_e3fdf = ",error_e3fdf)
+        #println("error_e3fd2f = ",error_e3fd2f)
+        #println("error_e4fdfE = ",error_e4fdfE)
 
     end
 end

@@ -6,6 +6,7 @@ module Initialize
     using ..mySplines
     using ..HelperFuncs
 
+    # Equidistant grid with N points on the periodic interval [x_min,x_max): returns the points x, the spacing dx and the length L
     function _init_domain_period(x_min::Float64,x_max::Float64,N::Int64)
 
         L = x_max - x_min
@@ -15,6 +16,7 @@ module Initialize
         return (x,dx,L)
     end
 
+    # Periodic domain in x, 1D (sec:discrete_x)
     function init_domain_period(x_min::Float64,x_max::Float64,N::Int64)
 
         (x,dx,L) = _init_domain_period(x_min,x_max,N)
@@ -22,6 +24,7 @@ module Initialize
         return domain
     end
 
+    # Periodic domain in x = (x,y,z), 3D (sec:discrete_x), with the limits and number of grid points for each direction
     function init_domain_period(comp1_min::Float64,comp1_max::Float64,Ncomp1::Int64,
                                 comp2_min::Float64,comp2_max::Float64,Ncomp2::Int64,
                                 comp3_min::Float64,comp3_max::Float64,Ncomp3::Int64)
@@ -36,6 +39,7 @@ module Initialize
         return domain
     end
 
+    # N_knots equidistant breakpoints on [v_min,v_max], i.e. the distinct knots in eq:knots. N_knots = N_v - k + 2 for N_v B-splines of order k
     function _init_bsplines_knots(v_min::Float64,v_max::Float64,N_knots::Int64)
 
         L = v_max - v_min
@@ -45,6 +49,7 @@ module Initialize
         return (v_knots,dv_knots,L)
     end
 
+    # B-splines of order splineorder (k in the paper) on N_knots equidistant breakpoints, 1D
     function init_bsplines(v_min::Float64,v_max::Float64,N_knots::Int64,
                            splineorder::Int64,boundconds)
 
@@ -54,6 +59,7 @@ module Initialize
         return BSplines
     end
 
+    # B-splines in the directions v_x, v_y, v_z (3D), each with its own limits, number of breakpoints, order and boundary conditions
     function init_bsplines(comp1_min::Float64,comp1_max::Float64,Ncomp1_knots::Int64,splineorder_comp1::Int64,
                            comp2_min::Float64,comp2_max::Float64,Ncomp2_knots::Int64,splineorder_comp2::Int64,
                            comp3_min::Float64,comp3_max::Float64,Ncomp3_knots::Int64,splineorder_comp3::Int64,
@@ -67,6 +73,7 @@ module Initialize
         return BSplines
     end
 
+    # Collocation points of the B-splines on [v_min,v_max]: returns the points v, their spacings dv, the length L and the number N = N_v of B-splines
     function _init_domain_nonperiod(v_min::Float64,v_max::Float64,bsplines::RecombinedBSplineBasis)
 
         v = collocation_points(bsplines)
@@ -77,6 +84,7 @@ module Initialize
         return (v,dv,L,N)
     end
 
+    # Domain in v, 1D
     function init_domain_nonperiod(v_min::Float64,v_max::Float64,BSplines::mySplines.BSplines1D)
 
         (v,dv,L,N) = _init_domain_nonperiod(v_min,v_max,BSplines.bsplines)
@@ -85,6 +93,7 @@ module Initialize
         return vdomain
     end
 
+    # Domain in v = (v_x,v_y,v_z), 3D
     function init_domain_nonperiod(comp1_min::Float64,comp1_max::Float64,comp2_min::Float64,comp2_max::Float64,
                                    comp3_min::Float64,comp3_max::Float64,BSplines::mySplines.BSplines3D)
 
@@ -97,6 +106,7 @@ module Initialize
         return vdomain
     end
 
+    # Sets the coefficients of the Rosenbluth potentials of f to zero, with the size of f.Vcoefs, i.e. for the current rank
     function reinit_rosbluth!(f::Structs.fSVD3D)
         Vcoefs = f.Vcoefs
         (N1,N2,N3,r) = size(Vcoefs)
@@ -105,6 +115,7 @@ module Initialize
         f.psicoefs = zeros((N1,N2,N3,r))
     end
 
+    # Values of the initial value f_0(x,v) = funcx(x) funcv(v) on the grid, size (Nx,Nv) (1D, for the tests)
     function compute_fInit(x::Vector{Float64},v::Vector{Float64},funcx::Function,funcv::Function)
 
         fx = funcx.(x)
@@ -114,6 +125,7 @@ module Initialize
         return fInit
     end
 
+    # Low-rank factors X, S, V of f_0(x,v) = funcx(x) funcv(v) in 1D, as in 3D (see below). Returns (X,Vcoefs,S)
     function compute_fInit_svd(x::Vector{Float64},v::Vector{Float64},r::Int64,funcx::Function,funcv::Function,
                                BSplines_v::mySplines.BSplines1D,GalerkinMatrices_v::mySplines.GalerkinMatrices1D;polydeg = nothing::Union{Nothing,Int64})
 
@@ -121,38 +133,42 @@ module Initialize
         Nv = length(v)
 
         BSplines_v = BSplines_v.bsplines
-        Mv = GalerkinMatrices_v.M00
+        Mv = GalerkinMatrices_v.M
 
         fx = funcx.(x) # shape (Nx,)
-        X = [fx zeros((Nx,r-1))] # shape (Nx,rx)
+        X = [fx zeros((Nx,r-1))] # shape (Nx,r)
         QRX = LinearAlgebra.qr(X)
         (X,Sx) = (Matrix(QRX.Q),Matrix(QRX.R))
 
-        b = galerkin_projection(funcv,BSplines_v)
-        Vcoefs = Mv\b
-        Vcoefs = [Vcoefs zeros((Nv,r-1))] # shape (Nv,rv)
+        rhs = galerkin_projection(funcv,BSplines_v)
+        Vcoefs = Mv\rhs
+        Vcoefs = [Vcoefs zeros((Nv,r-1))] # shape (Nv,r)
         (Vcoefs,Sv) = mySplines.qr(Vcoefs,GalerkinMatrices_v)
 
-        S = Sx*transpose(Sv) # shape (rx,rv)
+        S = Sx*transpose(Sv) # shape (r,r)
 
         return (X,Vcoefs,S)
     end
 
+    # The same as Structs.fSVD3D for particles of charge kap and mass m, i.e. the initial value of a simulation in 3D
     function compute_fInit_svd(xdomain::Structs.xDomain3D,vdomain::Structs.vDomain3D,r::Int64,funcx::Function,funcv::Function,
                                bsplines::mySplines.NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},
                                quadweights::NTuple{3,Vector{Float64}},GalerkinMatrices_v::mySplines.GalerkinMatrices3D,
                                kap::Int64,m::Float64)
 
-        (X,Vcoefs,PhiCoefs,PsiCoefs,S) = compute_fInit_svd(xdomain,vdomain,r,funcx,funcv,bsplines,quadpoints,quadweights,GalerkinMatrices_v)
+        (X,Vcoefs,phicoefs,psicoefs,S) = compute_fInit_svd(xdomain,vdomain,r,funcx,funcv,bsplines,quadpoints,quadweights,GalerkinMatrices_v)
         (Nx,Ny,Nz,_) = size(X)
         (Nvx,Nvy,Nvz,_) = size(Vcoefs)
         NxDom = Nx*Ny*Nz
         NvDom = Nvx*Nvy*Nvz
-        fInit_svd = Structs.fSVD3D(S,X,Vcoefs,PhiCoefs,PsiCoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nvy,Nvz,NvDom,kap,m)
+        fInit_svd = Structs.fSVD3D(S,X,Vcoefs,phicoefs,psicoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nvy,Nvz,NvDom,kap,m)
 
         return fInit_svd
     end
 
+    # Low-rank factors of the initial value f_0(x,v) = funcx(x) funcv(v) in 3D (eq:f_lowrank). f_0 has rank 1; it is written with rank r by adding
+    # zero columns, which the QR decompositions in x and v turn into orthonormal functions (with zero singular values).
+    # Returns (X,Vcoefs,phicoefs,psicoefs,S), where the Rosenbluth potentials are set to zero
     function compute_fInit_svd(xdomain::Structs.xDomain3D,vdomain::Structs.vDomain3D,r::Int64,funcx::Function,funcv::Function,
                                bsplines::mySplines.NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},
                                quadweights::NTuple{3,Vector{Float64}},GalerkinMatrices_v::mySplines.GalerkinMatrices3D)
@@ -177,12 +193,12 @@ module Initialize
         @assert (splineordervx == splineordervy) && (splineordervy == splineordervz)
         splineorder = splineordervx
 
-        Mvx = GalerkinMatrices_v.Mcomp1_00
-        Mvy = GalerkinMatrices_v.Mcomp2_00
-        Mvz = GalerkinMatrices_v.Mcomp3_00
+        Mvx = GalerkinMatrices_v.Mcomp1
+        Mvy = GalerkinMatrices_v.Mcomp2
+        Mvz = GalerkinMatrices_v.Mcomp3
 
         fx = reshape(funcx(x,y,z),(NxDom,1))
-        X = [fx zeros((NxDom,r-1))] # shape (Nx*Ny*Nz,rx)
+        X = [fx zeros((NxDom,r-1))] # shape (Nx*Ny*Nz,r)
         QRX = qr(X)
         (X,Sx) = (Matrix(QRX.Q),Matrix(QRX.R))
         X = reshape(X,(Nx,Ny,Nz,r))
@@ -201,25 +217,28 @@ module Initialize
             vz_coll = bsplinesvz.B.t[2:end-1]
             Vcoefs = reshape(funcv(vx_coll,vy_coll,vz_coll),(NvDom,1)) # shape (Nvx*Nvy*Nvz,1)
         else
-            b = reshape(mySplines.integrate_bsplines_gaussquad(funcv,bsplines,quadpoints,quadweights),(Nvx,Nvy,Nvz,1))
-            Vcoefs = reshape(mySplines.sptdm(b,Mvx,Mvy,Mvz),(NvDom,1)) # shape (Nvx*Nvy*Nvz,1)
+            rhs = reshape(mySplines.integrate_bsplines_gaussquad(funcv,bsplines,quadpoints,quadweights),(Nvx,Nvy,Nvz,1))
+            Vcoefs = reshape(mySplines.sptdm(rhs,Mvx,Mvy,Mvz),(NvDom,1)) # shape (Nvx*Nvy*Nvz,1)
         end
-        Vcoefs = [Vcoefs zeros((NvDom,r-1))] # shape (Nvx*Nvy*Nvz,rv)
-        Vcoefs = reshape(Vcoefs,(Nvx,Nvy,Nvz,r)) # shape (Nvx,Nvy,Nvz,rv)
+        Vcoefs = [Vcoefs zeros((NvDom,r-1))] # shape (Nvx*Nvy*Nvz,r)
+        Vcoefs = reshape(Vcoefs,(Nvx,Nvy,Nvz,r)) # shape (Nvx,Nvy,Nvz,r)
         (Vcoefs,Sv) = mySplines.qr(Vcoefs,GalerkinMatrices_v)
-        PhiCoefs = zeros(size(Vcoefs))
-        PsiCoefs = zeros(size(Vcoefs))
+        phicoefs = zeros(size(Vcoefs))
+        psicoefs = zeros(size(Vcoefs))
 
-        S = Sx*Sv' # shape (rx,rv)
+        S = Sx*Sv' # shape (r,r)
 
-        return (X,Vcoefs,PhiCoefs,PsiCoefs,S)
+        return (X,Vcoefs,phicoefs,psicoefs,S)
     end
 
+    # x-dependent factor 1 + α cos(a x) of the initial value in 1D
     function compute_fx(x::Real,alpha::Real,a::Real)
         fx = 1 + alpha*cos(a*x)
         return fx
     end
 
+    # x-dependent factor 1 + α cos(a x) + β cos(b y) + γ cos(c z) of the initial values of linear Landau damping (eq:initialvalue_linearlandau:
+    # α = β = γ, a = b = c) and the two-stream instability (eq:initialvalue_two-stream: γ = 0). α = β = γ = 0 gives a constant in x
     function compute_fx(x::Vector{N},y::Vector{N},z::Vector{N},
                         alpha::Real,beta::Real,gamma::Real,a::Real,b::Real,c::Real) where N <: Real
 
@@ -235,11 +254,13 @@ module Initialize
         return fx
     end
 
+    # Maxwellian (m/(2π))^(1/2) exp(-m v²/2) in 1D
     function compute_fv1(v::Real,m::Real)
         fv = sqrt(0.5*m/pi)*exp(-0.5*m*v^2)
         return fv
     end
 
+    # Maxwellian (m/(2π))^(3/2) exp(-m |v|²/2) in 3D, the v-dependent factor in eq:initialvalue_linearlandau for m = 1
     function compute_fv1(vx::Vector{N},vy::Vector{N},vz::Vector{N},m::Real) where N <: Real
 
         Nvx = length(vx)
@@ -254,8 +275,10 @@ module Initialize
         return fv
     end
 
+    # Product over the directions of two Maxwellians shifted by ±v_0 = ±(v0x,v0y,v0z), normalized to mass 1: the v-dependent factor in
+    # eq:initialvalue_two-stream for m = 1 and v0z = 0
     function compute_fv3(vx::Vector{N},vy::Vector{N},vz::Vector{N},
-                         ux::Real,uy::Real,uz::Real,m::Real) where N <: Real
+                         v0x::Real,v0y::Real,v0z::Real,m::Real) where N <: Real
 
         Nvx = length(vx)
         Nvy = length(vy)
@@ -265,9 +288,9 @@ module Initialize
         vy = reshape(vy,(1,Nvy,1))
         vz = reshape(vz,(1,1,Nvz))
 
-        fvx = exp.(-0.5*m*(vx.-ux).^2) .+ exp.(-0.5*m*(vx.+ux).^2)
-        fvy = exp.(-0.5*m*(vy.-uy).^2) .+ exp.(-0.5*m*(vy.+uy).^2)
-        fvz = exp.(-0.5*m*(vz.-uz).^2) .+ exp.(-0.5*m*(vz.+uz).^2)
+        fvx = exp.(-0.5*m*(vx.-v0x).^2) .+ exp.(-0.5*m*(vx.+v0x).^2)
+        fvy = exp.(-0.5*m*(vy.-v0y).^2) .+ exp.(-0.5*m*(vy.+v0y).^2)
+        fvz = exp.(-0.5*m*(vz.-v0z).^2) .+ exp.(-0.5*m*(vz.+v0z).^2)
         fv = ((0.5*m/pi)^(1.5)/8)*fvx.*fvy.*fvz
         return fv
     end

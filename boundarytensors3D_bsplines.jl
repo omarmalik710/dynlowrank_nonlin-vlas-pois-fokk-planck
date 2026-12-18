@@ -1,9 +1,9 @@
 # Computes the boundary tensors of the 3D Rosenbluth potentials
 #   phi(v) = -1/(4pi) int f(w)/|v-w| dw,   psi(v) = -1/(8pi) int |v-w| f(w) dw
 # on the faces v_z = v_min (xy0) and v_z = v_max (xyN),
-#   T[n1,n2,k1,k2,k3] = int B_n1(x1) B_n2(y1) K((x1,y1,v_z),(x2,y2,z2)) B_k1(x2) B_k2(y2) B_k3(z2),
-# with K = 1/|v1-v2| (phi) or K = |v1-v2| (psi), for the simulations with MatrixBUG3D_gFP_script.jl. The other four
-# faces follow by symmetry, see InhomoDirichlet.BoundaryTensors3D_Rosbluth_Symm.
+#   T[lp,l,k1,k2,k3] = int B_lp(x1) B_l(y1) K((x1,y1,v_z),(x2,y2,z2)) B_k1(x2) B_k2(y2) B_k3(z2),
+# with K = 1/|v1-v2| (phi) or K = |v1-v2| (psi), i.e. eq:mass_surface2 with lp = l1', l = l2',
+# for the simulations with MatrixBUG3D_gFP_script.jl. The other four faces follow by symmetry, see InhomoDirichlet.BoundaryTensors3D_Rosbluth_Symm.
 # (The tensors for rosenbluth_convergence/ are computed by boundarytensors3D_full.jl.)
 #
 # Usage: julia -t <threads> boundarytensors3D_bsplines.jl <splineorder> <N_v>
@@ -57,6 +57,7 @@ quadpoints5 = ntuple(_->v_quad,5)
 quadweights5 = ntuple(_->v_weights,5)
 derivs5 = ntuple(_->Derivative(0),5)
 
+# For each potential and face: kernel 1/|v-v'| (phi) or |v-v'| (psi) with v on the face v_z = vz1, integrated against the five B-splines
 for (potential,kernel) in (("phi",TwoParticle.phi_kernel),("psi",TwoParticle.psi_kernel)), (face,vz1) in (("xy0",v_min),("xyN",v_max))
     filename = "$(savepath)/T$(potential)_$(face)_order$(splineorder)_vmax$(v_max)_N$(Nv)N$(Nv)N$(Nv).jld"
     if isfile(filename)

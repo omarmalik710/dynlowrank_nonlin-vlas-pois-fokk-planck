@@ -18,6 +18,7 @@ module DynLowRankTests
     include("./test_dynlowrank1D1D.jl")
     include("./test_dynlowrank3D3D.jl")
 
+    # All tests of the low-rank representation and the BUG integrator, in 1D and 3D
     function runtests_dynlowrank()
         runtests_dynlowrank1D1D()
         runtests_dynlowrank3D3D()

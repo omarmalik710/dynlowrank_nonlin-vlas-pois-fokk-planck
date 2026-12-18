@@ -25,25 +25,26 @@ rows = Any[]   # case, kernel, operation, relerr
     @testset "intermediates X, Y, P" begin
         B = basis_with_N(11, 4); S = galerkin_set(B)
         T1, T2, T3 = S.T100, S.T010, S.T110
-        cMu = rand(11, 11, 11, 3); cNu = rand(11, 11, 11, 2)
-        Xg, Yg, Pg = banded_intermediates(cMu, cNu, KronBandedPlan(T1, T2, T3))
+        dtilde = rand(11, 11, 11, 3); dbar = rand(11, 11, 11, 2)
+        Xg, Yg, Pg = banded_intermediates(dtilde, dbar, KronBandedPlan(T1, T2, T3))
         T1d, T2d, T3d = Array(T1), Array(T2), Array(T3)
-        @tensor X[k3,m3,l1,l2,j] := T3d[k3,m3,l3] * cNu[l1,l2,l3,j]
-        @tensor Y[k2,l2,m1,m3,i] := T2d[k2,m2,l2] * cMu[m1,m2,m3,i]
-        @tensor P[k1,l1,k2,l2,m3,i] := T1d[k1,m1,l1] * Y[k2,l2,m1,m3,i]
+        @tensor X[lp3,l3,k1,k2,j] := T3d[lp3,l3,k3] * dbar[k1,k2,k3,j]
+        @tensor Y[lp2,k2,l1,l3,i] := T2d[lp2,l2,k2] * dtilde[l1,l2,l3,i]
+        @tensor P[lp1,k1,lp2,k2,l3,i] := T1d[lp1,l1,k1] * Y[lp2,k2,l1,l3,i]
         @test Array(Xg) ≈ X rtol = 1e-13
         @test Array(Yg) ≈ Y rtol = 1e-13
         @test Array(Pg) ≈ P rtol = 1e-13
         println("storage ratio X = ", storage_ratio(Xg), "  Y = ", storage_ratio(Yg), "  P = ", storage_ratio(Pg))
     end
 
-    function check(case, T1, T2, T3, cMu, cNu)
-        ref_v = dense_v(cMu, cNu, T1, T2, T3)
-        ref_p = dense_vproj(cMu, cNu, T1, T2, T3)
+    # Compares the kernels (B) and (C) for both contractions with the dense reference, and stores the relative errors in rows
+    function check(case, T1, T2, T3, dtilde, dbar)
+        ref_v = dense_v(dtilde, dbar, T1, T2, T3)
+        ref_p = dense_vproj(dtilde, dbar, T1, T2, T3)
         for (kname, fv, fp) in (("banded", apply_tensor_kron_v_banded, apply_tensor_kron_vproj_banded),
                                 ("fused",  apply_tensor_kron_v_fused,  apply_tensor_kron_vproj_fused))
-            ev = relerr(fv(cMu, cNu, T1, T2, T3), ref_v)
-            ep = relerr(fp(cMu, cNu, T1, T2, T3), ref_p)
+            ev = relerr(fv(dtilde, dbar, T1, T2, T3), ref_v)
+            ep = relerr(fp(dtilde, dbar, T1, T2, T3), ref_p)
             push!(rows, (case, kname, "v", ev)); push!(rows, (case, kname, "vproj", ep))
             @test ev < 1e-12
             @test ep < 1e-12
@@ -59,9 +60,9 @@ rows = Any[]   # case, kernel, operation, relerr
     @testset "collision-term combos (order $order)" for order in (3, 4)
         N = 12
         S = galerkin_set(basis_with_N(N, order))
-        cMu = rand(N, N, N, 4); cNu = rand(N, N, N, 3)
+        dtilde = rand(N, N, N, 4); dbar = rand(N, N, N, 3)
         for (label, (T1, T2, T3)) in collterm_combos(S, S, S)
-            check("o$(order)_$label", T1, T2, T3, cMu, cNu)
+            check("o$(order)_$label", T1, T2, T3, dtilde, dbar)
         end
     end
 

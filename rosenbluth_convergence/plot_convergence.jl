@@ -33,6 +33,7 @@ rc("font", family = "DejaVu Sans", size = 11)
 rc("axes", grid = true, axisbelow = true); rc("axes.spines", top = false, right = false)
 rc("grid", color = "#e4e3df", linewidth = 0.8); rc("lines", linewidth = 2, markersize = 6)
 
+# Exponent p of the least-squares fit y = c x^p in log-log space
 fitpow(x, y) = (lx = log.(x); ly = log.(y); mx = sum(lx)/length(lx);
                 sum((lx .- mx) .* (ly .- sum(ly)/length(ly))) / sum((lx .- mx) .^ 2))
 slopes = []

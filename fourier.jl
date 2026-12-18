@@ -3,14 +3,17 @@ module Fourier
 	using ..Structs
 	using ..LinearAlgebra
 
+	# Factors i k in Fourier space for the derivative in x
 	FourierCoefsGrad1D = Vector{ComplexF64}
 
+	# Factors i k_d for the derivatives in the directions d = x, y, z
 	struct FourierCoefsGrad3D
 	    fcoefs_deriv_comp1::Vector{ComplexF64}
 	    fcoefs_deriv_comp2::Vector{ComplexF64}
 	    fcoefs_deriv_comp3::Vector{ComplexF64}
 	end
 
+	# Factors -k_c k_d for the second derivatives in the directions c, d = x, y, z
 	struct FourierCoefsHess3D
 	    fcoefs_hess_comp11::Vector{ComplexF64}
 	    fcoefs_hess_comp12::Matrix{ComplexF64}
@@ -20,11 +23,13 @@ module Fourier
 	    fcoefs_hess_comp33::Vector{ComplexF64}
 	end
 
+	# Factors in Fourier space for the Poisson equation -u'' = rho: kSqInv = 1/k² gives u, fcoefs_poisson = -i k/k² gives E = -u'
 	struct FourierCoefsPoiss1D
 	    kSqInv::Vector{Float64}
 	    fcoefs_poisson::Vector{ComplexF64}
 	end
 
+	# Factors in Fourier space for the Poisson equation -Δu = rho: kSqInv = 1/|k|² gives u, fcoefs_poisson_comp = -i k_d/|k|² gives E = -∇u
 	struct FourierCoefsPoiss3D
 	    kSqInv::Array{Float64,3}
 	    fcoefs_poisson_comp1::Array{ComplexF64,3}
@@ -34,6 +39,7 @@ module Fourier
 
 	FourierCoefsGrad = Union{FourierCoefsGrad1D,FourierCoefsGrad3D}
 
+    # Factors in Fourier space for gradient, Hessian and Poisson equation on the given domain in x (sec:discrete_x)
     function init_fouriercoefs(Domain::Structs.xDomain)
 		FourierCoefsGradient = init_gradient(Domain)
 		FourierCoefsHessian = init_hessian(Domain)
@@ -42,6 +48,7 @@ module Fourier
         return (FourierCoefsGradient,FourierCoefsHessian,FourierCoefsPoisson)
     end
 
+	# Factors i k for the derivative on a periodic interval of length L with N (even) grid points
 	function _init_gradient(N::Int64,L::Float64)
     	# The fourier coefficient corresponding to mode k = N/2
 		# should be real, but computing this coefficient for
@@ -53,6 +60,7 @@ module Fourier
 		return fcoefs_deriv
 	end
 
+	# Factors for the gradient, 1D
 	function init_gradient(Domain::Structs.xDomain1D)
 		N = Domain.N
 		L = Domain.L
@@ -60,6 +68,7 @@ module Fourier
 		return fcoefs_deriv
 	end
 
+	# Factors for the gradient, 3D
 	function init_gradient(Domain::Structs.xDomain3D)
         N1 = Domain.Ncomp1; N2 = Domain.Ncomp2; N3 = Domain.Ncomp3
         L1 = Domain.Lcomp1; L2 = Domain.Lcomp2; L3 = Domain.Lcomp3
@@ -71,11 +80,13 @@ module Fourier
 		return FourierCoefsGradient
 	end
 
+	# Wave numbers k for the second derivatives on a periodic interval of length L with N (even) grid points
 	function _init_hessian(N::Int64,L::Float64)
         fcoefs_deriv = (2*pi/L).*[0; 1:N/2-1; -N/2:-1]
 		return fcoefs_deriv
 	end
 
+	# Factors -k² for the second derivative, 1D
 	function init_hessian(Domain::Structs.xDomain1D)
         N = Domain.N
         L = Domain.L
@@ -84,6 +95,7 @@ module Fourier
 		return fcoefs_hess
 	end
 
+	# Factors -k_c k_d for the Hessian, 3D
 	function init_hessian(Domain::Structs.xDomain3D)
         N1 = Domain.Ncomp1; N2 = Domain.Ncomp2; N3 = Domain.Ncomp3
         L1 = Domain.Lcomp1; L2 = Domain.Lcomp2; L3 = Domain.Lcomp3
@@ -103,11 +115,13 @@ module Fourier
 		return FourierCoefsHessian
 	end
 
+    # Wave numbers k for the Poisson equation on a periodic interval of length L with N (even) grid points
     function _init_poisson(N::Int64,L::Float64)
     	k = (2*pi/L).*[0:N/2-1; -N/2:-1]
     	return k
     end
 
+    # Factors for the solution of the Poisson equation and its gradient, 1D
     function init_poisson(Domain::Structs.xDomain1D)
 		N = Domain.N
 		L = Domain.L
@@ -135,6 +149,7 @@ module Fourier
     	return FourierCoefsPoisson
     end
 
+    # Factors for the solution of the Poisson equation and its gradient, 3D
     function init_poisson(Domain::Structs.xDomain3D)
 		N1 = Domain.Ncomp1; N2 = Domain.Ncomp2; N3 = Domain.Ncomp3
         L1 = Domain.Lcomp1; L2 = Domain.Lcomp2; L3 = Domain.Lcomp3
@@ -193,12 +208,14 @@ module Fourier
     	return FourierCoefsPoisson
     end
 
+    # Derivative of the columns of U, 1D
     function compute_grad(U::Matrix{Float64},fcoefs_deriv::Vector{ComplexF64})
     	fftdim = 1
     	gradU = real(ifft(fcoefs_deriv.*fft(U,fftdim),fftdim))
     	return gradU
     end
 
+    # Gradient ∇_x U of the functions U, size (Nx,Ny,Nz,r), with the result of size (3,Nx,Ny,Nz,r)
     function compute_grad(U::Array{Float64,4},FourierCoefsGrad::Fourier.FourierCoefsGrad3D)
 
     	(N1,N2,N3,r) = size(U)
@@ -219,12 +236,14 @@ module Fourier
     	return gradU
     end
 
+	# Second derivative of the columns of U, 1D
 	function compute_hess(U::Matrix{Float64},fcoefs_hess::Vector{Float64})
 		fftdim = 1
 		hessU = real(ifft(fcoefs_hess.*fft(U,fftdim),fftdim))
 		return hessU
 	end
 
+	# Hessian of the functions U, size (Nx,Ny,Nz,r), with the result of size (3,3,Nx,Ny,Nz,r)
 	function compute_hess(U::Array{Float64,4},FourierCoefsHess::Fourier.FourierCoefsHess3D)
 
 		(N1,N2,N3,r) = size(U)
@@ -251,6 +270,7 @@ module Fourier
 		return hessU
 	end
 
+    # Electric field E = -u' from -u'' = rho, 1D. The mean value of rho is ignored
     function solve_poisson(rho::Matrix{Float64},FourierCoefsPoisson::FourierCoefsPoiss1D)
 
     	fcoefs_poisson = FourierCoefsPoisson.fcoefs_poisson
@@ -261,6 +281,8 @@ module Fourier
     	return E
     end
 
+    # Electric field E = -∇_x u from the Poisson equation -Δ_x u = rho (eq:vlaspoisfokkplanck_normalized), size (3,Nx,Ny,Nz,r).
+    # The mean value of rho is ignored
     function solve_poisson(rho::Array{Float64,4},FourierCoefsPoisson::FourierCoefsPoiss3D)
 
     	(N1,N2,N3,r) = size(rho)
@@ -278,6 +300,7 @@ module Fourier
     	return E
     end
 
+	# Solution u with mean value zero of -u'' = rho, 1D
 	function solve_poisson_phi(rho::Matrix{Float64},FourierCoefsPoisson::FourierCoefsPoiss1D)
 
 		kSqInv = FourierCoefsPoisson.kSqInv
@@ -289,6 +312,7 @@ module Fourier
 	    return phi
 	end
 
+	# Solution u with mean value zero of the Poisson equation -Δu = rho, 3D
 	function solve_poisson_phi(rho::Array{Float64,4},FourierCoefsPoisson::FourierCoefsPoiss3D)
 
 		kSqInv = FourierCoefsPoisson.kSqInv

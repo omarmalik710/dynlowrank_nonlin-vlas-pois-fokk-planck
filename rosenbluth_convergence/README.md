@@ -13,7 +13,7 @@ trigonometrically), so different $N_v$ are compared on the same points.
 The study runs in two stages:
 
 1. `../boundarytensors3D_full.jl <N_v> <dir>` computes the boundary tensors
-   $T_{xy0}[n_1,n_2,k_1,k_2,k_3] = \int B_{n_1}(x_1) B_{n_2}(y_1) K\big((x_1,y_1,v_{min}),w\big) B_{k_1}(w_1) B_{k_2}(w_2) B_{k_3}(w_3)$
+   $T_{xy0}[\ell',\ell,k_1,k_2,k_3] = \int B_{\ell'}(x_1) B_{\ell}(y_1) K\big((x_1,y_1,v_{min}),w\big) B_{k_1}(w_1) B_{k_2}(w_2) B_{k_3}(w_3)$
    with $K = 1/|v-w|$ ($\varphi$) and $K = |v-w|$ ($\psi$) on the face $v_z = v_{min}$, and stores them
    in `<dir>` as raw Float64 files `Tphi_xy0_order4_vmax6.0_N<N_v>.bin`, `Tpsi_...bin`. The other five
    faces follow by symmetry and are never stored.

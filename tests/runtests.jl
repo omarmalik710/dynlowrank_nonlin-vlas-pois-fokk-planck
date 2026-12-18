@@ -1,3 +1,4 @@
+# Runs all tests: julia --project=. -t 4 tests/runtests.jl
 using LinearAlgebra
 using SparseArrays
 using TensorToolbox

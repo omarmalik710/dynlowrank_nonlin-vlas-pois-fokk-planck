@@ -1,3 +1,4 @@
+# Compares Fourier and B-spline solutions of the 1D Poisson equation Δφ = ρ for a sinusoidal ρ in x and a Gaussian ρ in v. The results are plotted
 using PyPlot
 using BSplineKit
 using LinearAlgebra
@@ -23,24 +24,28 @@ include("./initialize.jl")
 include("./inhomodirichlet.jl")
 include("./twoparticle3D.jl")
 
-function funcx(x::Float64,alpha::Float64,k::Float64)
-    #fx = -alpha*cos(k*x)
-    fx = -alpha*sin(k*x)
+# Right-hand side ρ(x) = -α sin(a x)
+function funcx(x::Float64,alpha::Float64,a::Float64)
+    #fx = -alpha*cos(a*x)
+    fx = -alpha*sin(a*x)
     return fx
 end
 
+# Exact solution φ(x) = α/a² sin(a x) of φ'' = ρ for ρ = funcx
 function phi1D_true(x::Float64,alpha::Float64,a::Float64)
     #phi = alpha/(a^2)*cos(a*x)
     phi = alpha/(a^2)*sin(a*x)
     return phi
 end
 
+# Electric field E = -φ' for phi1D_true
 function E1D_true(x::Float64,alpha::Float64,a::Float64)
     #E = alpha/a*sin(a*x)
     E = -alpha/a*cos(a*x)
     return E
 end
 
+# Gaussian (γ/π)^(1/2) exp(-γ v²)
 function funcv(v::Float64,gamm::Float64)
     fv = sqrt(gamm/pi)*exp(-gamm*v^2)
     return fv
@@ -110,7 +115,7 @@ Ex_per = Fourier.solve_poisson(rhox_per,FourierCoefsPoisson_x)
 #error_Ex_per = norm(Ex_per_true.-Ex_per)*sqrt(dx_per)/norm(Ex_per_true)
 
 rhox_nonper_coefs = galerkin_projection(x_in->funcx(x_in,alpha,a),BSplines_x.bsplines)
-Sx = GalerkinMatrices_x.M11
+Sx = GalerkinMatrices_x.S
 phix_nonper_coefs = -Sx\rhox_nonper_coefs
 Bx_eval = EvaluationMatrices_x.B
 Bx_deriv1_eval = EvaluationMatrices_x.B_deriv1
@@ -150,7 +155,7 @@ d2phiv_per = Fourier.compute_hess(phiv_per,FourierCoefsHess_v)
 d2phiv_per_shift = d2phiv_per .+ shift
 
 rhov_nonper_coefs = galerkin_projection(v_in->funcv(v_in,gamm),BSplines_v.bsplines)
-Sv = GalerkinMatrices_v.M11
+Sv = GalerkinMatrices_v.S
 phiv_nonper_coefs = -Sv\rhov_nonper_coefs
 Bv_eval = EvaluationMatrices_v.B
 Bv_deriv1_eval = EvaluationMatrices_v.B_deriv1

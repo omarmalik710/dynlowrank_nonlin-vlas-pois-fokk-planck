@@ -39,6 +39,7 @@ include("./inhomodirichlet.jl")
 include("./integrators.jl")
 include("./twoparticle3D.jl")
 
+# Relative L²-error of the values A with respect to Aref on the tensor grid xs (trapezoidal rule)
 function relL2_3D(A::AbstractArray{Float64,3},Aref::AbstractArray{Float64,3},xs::NTuple{3,Vector{Float64}})
     return sqrt(trapz(xs,(A.-Aref).^2)[1])/sqrt(trapz(xs,Aref.^2)[1])
 end
@@ -49,44 +50,47 @@ apply_poisson = mySplines.apply_poisson1_tenop_nobconds # Poisson operator on th
 ### Part A: Poisson equation -Δφ = ρ with sinusoidal ρ (homogeneous Dirichlet / periodic)
 ########################################################################################
 
-function funcx(x::Float64,k::Float64)
-    fx = sin(k*x)
+# Factor sin(a x) of the right-hand side ρ
+function funcx(x::Float64,a::Float64)
+    fx = sin(a*x)
     return fx
 end
 
-function funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64},k::Float64)
+# Right-hand side ρ = sin(a x) sin(a y) sin(a z) on the tensor grid of the given points
+function funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64},a::Float64)
     Nx = length(x); Ny = length(y); Nz = length(z)
     x = reshape(x,(Nx,1,1))
     y = reshape(y,(1,Ny,1))
     z = reshape(z,(1,1,Nz))
-    f = sin.(k*x).*sin.(k*y).*sin.(k*z)
+    f = sin.(a*x).*sin.(a*y).*sin.(a*z)
     return f
 end
 
-function phi_true(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64},k::Float64)
+# Exact solution φ = ρ/(3a²) of -Δφ = ρ
+function phi_true(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64},a::Float64)
     Nx = length(x); Ny = length(y); Nz = length(z)
     x = reshape(x,(Nx,1,1))
     y = reshape(y,(1,Ny,1))
     z = reshape(z,(1,1,Nz))
-    phi = (sin.(k*x).*sin.(k*y).*sin.(k*z))/(3*k^2)
+    phi = (sin.(a*x).*sin.(a*y).*sin.(a*z))/(3*a^2)
     return phi
 end
 
-k = 0.5
-x_min = 0.0; x_max = 2*pi/k
+a = 0.5 # wave number
+x_min = 0.0; x_max = 2*pi/a
 
 Nx_per = 64
 Nx_knots = 32
 splineorder_x = 4
-cg_tol_x = 1e-10
+tol_CG_x = 1e-10
 cg_maxiters_x = 2000
 
 xdomain_per = Initialize.init_domain_period(x_min,x_max,Nx_per,x_min,x_max,Nx_per,x_min,x_max,Nx_per)
 FourierCoefsPoisson_x = Fourier.init_poisson(xdomain_per)
 x_per = xdomain_per.comp1
 
-rho_per = reshape(funcx(x_per,x_per,x_per,k),(Nx_per,Nx_per,Nx_per,1))
-phi_per_true = phi_true(x_per,x_per,x_per,k)
+rho_per = reshape(funcx(x_per,x_per,x_per,a),(Nx_per,Nx_per,Nx_per,1))
+phi_per_true = phi_true(x_per,x_per,x_per,a)
 phi_per = Fourier.solve_poisson_phi(rho_per,FourierCoefsPoisson_x)[:,:,:,1] # solves -Δφ = ρ
 error_phi_per = norm(phi_per_true.-phi_per)/norm(phi_per_true)
 
@@ -101,12 +105,12 @@ EvaluationMatrices_x = mySplines.compute_evaluation_matrices(x_eval_nonper,x_eva
 Bx_eval = EvaluationMatrices_x.Bcomp1
 
 # Weak form of -Δφ = ρ tested with the interior B-splines: rhs = ∫ρ B_i (separable ρ)
-rho1D_proj = galerkin_projection(x_in->funcx(x_in,k),BSplines_x.bsplines_comp1)
+rho1D_proj = galerkin_projection(x_in->funcx(x_in,a),BSplines_x.bsplines_comp1)
 rho_proj = reshape(kron(rho1D_proj,kron(rho1D_proj,rho1D_proj)),(Nx_nonper,Nx_nonper,Nx_nonper,1))
 xinds = 2:Nx_nonper-1
 phi_nonper_coefs = zeros(Nx_nonper,Nx_nonper,Nx_nonper,1)
 InhomoDirichlet.solve_inhomogenous_poisson!(phi_nonper_coefs,rho_proj[xinds,xinds,xinds,:],GalerkinMatrices_x,
-                                            zeros(Nx_nonper-2,Nx_nonper-2,Nx_nonper-2,1),apply_poisson,cg_tol_x,cg_maxiters_x)
+                                            zeros(Nx_nonper-2,Nx_nonper-2,Nx_nonper-2,1),apply_poisson,tol_CG_x,cg_maxiters_x)
 phi_eval_nonper = mySplines.spttm(phi_nonper_coefs,Bx_eval,Bx_eval,Bx_eval)[:,:,:,1]
 xs_eval = (x_eval_nonper,x_eval_nonper,x_eval_nonper)
 error_phi_nonper = relL2_3D(phi_eval_nonper,phi_per_true,xs_eval)
@@ -128,7 +132,7 @@ Nv_bsplines = parse(Int,ARGS[1]) # B-splines per direction
 Nv_knots = Nv_bsplines - splineorder_v + 2
 loadpath_full = get(ENV,"BOUNDARYTENSOR_DIR",joinpath(@__DIR__,"saveddata","boundarytensors_full"))
 
-cg_tol = parse(Float64,get(ENV,"CG_TOL","1e-10"))
+tol_CG = parse(Float64,get(ENV,"CG_TOL","1e-10"))
 cg_maxiters = 4000
 
 Nv_per = Nv_bsplines # Fourier grid points per direction
@@ -164,22 +168,26 @@ function trig_interp(U::AbstractArray{Float64,3},Ms::NTuple{3,Int},keeps::NTuple
     return V
 end
 
+# Gaussian f(v) = (γ/π)^(3/2) exp(-γ|v|²) with mass 1: factor for one direction (fv1D) and values on a tensor grid (fgauss3D)
 fv1D(v::Float64,gamm::Float64) = sqrt(gamm/pi)*exp(-gamm*v^2)
 
 function fgauss3D(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64},gamm::Float64)
     return reshape(fv1D.(vx,gamm),(:,1,1)).*reshape(fv1D.(vy,gamm),(1,:,1)).*reshape(fv1D.(vz,gamm),(1,1,:))
 end
 
+# |v| on the tensor grid of the given points
 function radius3D(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64})
     return sqrt.(reshape(vx,(:,1,1)).^2 .+ reshape(vy,(1,:,1)).^2 .+ reshape(vz,(1,1,:)).^2)
 end
 
-# Exact potentials of the Gaussian, with phi = -1/(4pi) int f(w)/|v-w| dw and psi = -1/(8pi) int |v-w| f(w) dw
+# Exact potentials φ(r) and ψ(r), r = |v|, of the Gaussian, with phi = -1/(4pi) int f(w)/|v-w| dw and psi = -1/(8pi) int |v-w| f(w) dw, i.e. for
+# Δφ = f as in the solver. The potentials in eq:rosenbluths_convols (Δφ = 4πf) are 4π times larger
 function phi_gauss_true(r::Float64,gamm::Float64)
     r == 0.0 && return -sqrt(gamm)/(2*pi^1.5)
     return -erf(sqrt(gamm)*r)/(4*pi*r)
 end
 
+# φ'(r)
 function dphidr_gauss_true(r::Float64,gamm::Float64)
     r == 0.0 && return 0.0
     return erf(sqrt(gamm)*r)/(4*pi*r^2) - sqrt(gamm)*exp(-gamm*r^2)/(2*pi^1.5*r)
@@ -213,14 +221,14 @@ Nv = BSplines_v.Nbsplines_comp1
 GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
 
 # B-spline coefficients of the (separable) Gaussian
-Mv1D = GalerkinMatrices_v.Mcomp1_00
+Mv1D = GalerkinMatrices_v.Mcomp1
 fcoefs1D = Mv1D\galerkin_projection(v_in->fv1D(v_in,gamm),bsplinesv)
 fcoefs = reshape(kron(fcoefs1D,kron(fcoefs1D,fcoefs1D)),(Nv,Nv,Nv,1))
 
 (BoundaryTensorsPhi,BoundaryTensorsPsi) = InhomoDirichlet.load_boundarytensors_rosbluth_full(BSplines_v,loadpath_full,splineorder_v,v_max)
 @printf("Full 5D boundary tensors T_xy0 (%d^5 entries, %.3g GB each), memory-mapped from %s\n",Nv,8*Nv^5/1e9,loadpath_full)
 
-ConjGradParams = mySplines.initialize_cg_parameters((Nv-2,Nv-2,Nv-2),1,apply_poisson,apply_poisson,cg_tol,cg_maxiters)
+ConjGradParams = mySplines.initialize_cg_parameters((Nv-2,Nv-2,Nv-2),1,apply_poisson,apply_poisson,tol_CG,cg_maxiters)
 phicoefs = zeros(Nv,Nv,Nv,1)
 psicoefs = zeros(Nv,Nv,Nv,1)
 time_B = @elapsed TwoParticle.compute_rosenbluth_potentials_poiss_zeroinit!(phicoefs,psicoefs,fcoefs,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinMatrices_v,ConjGradParams)
@@ -275,9 +283,11 @@ v_eval[Nv_evalgrid÷2+1] = 0.0
 Nv_eval = length(v_eval)
 vs_eval = (v_eval,v_eval,v_eval)
 # Fourier fields: trigonometric interpolation (the identity, with the periodic value at v_max, if Nv_evalgrid = Nv_per)
+# Solution on the original periodic box, interpolated to the evaluation grid
 interp_per(A::AbstractArray{Float64,4}) = trig_interp(view(A,:,:,:,1),ntuple(_->Nv_evalgrid,3),ntuple(_->1:Nv_evalgrid+1,3))
 Nv_evalpad = (Nalias+1)*Nv_evalgrid
 evalinds_pad = (Nalias÷2)*Nv_evalgrid+1:(Nalias÷2)*Nv_evalgrid+Nv_evalgrid+1 # original box including v_max
+# The same for the padded box, restricted to the original box
 interp_pad(A::AbstractArray{Float64,4}) = trig_interp(view(A,:,:,:,1),ntuple(_->Nv_evalpad,3),ntuple(_->evalinds_pad,3))
 
 phi_Fraw = interp_per(phi_F)
@@ -360,6 +370,7 @@ end
 if PLOTS
 figdir = joinpath(@__DIR__,"rosenbluth_convergence","figs"); mkpath(figdir)
 figsuffix = "_N$(Nv_bsplines)"
+# Saves a figure in all formats, with N_v in the file name
 savefigs(fig,name) = for ext in ("png","pdf","svg") fig.savefig(joinpath(figdir,"$name$figsuffix.$ext"),dpi=150,bbox_inches="tight") end
 textsize = 20   # titles and axis labels, legend and tick label sizes as in the MatrixBUG3D_gFP_script_examine_output scripts
 legendsize = 14

@@ -6,6 +6,8 @@ using ..Initialize
 using ..Fourier
 using ..InnerProducts
 
+# 3D counterpart of runtests_fourier1D: gradient, solution of Poisson's equation and the inner products e3 = <X,grad(X)>,
+# e4 = <X,E X> and e6 = <X,X X>
 runtests_fourier3D(;tolerance=1e-10::Float64) = @testset verbose = true "[3D] TESTS FOR FOURIER BASIS" begin
 
     @testset "Derivatives and Poisson" begin
@@ -98,17 +100,17 @@ runtests_fourier3D(;tolerance=1e-10::Float64) = @testset verbose = true "[3D] TE
         fs = zeros((Nx,Ny,Nz,r))
         gs = zeros((Nx,Ny,Nz,r))
         dfs = zeros((Nx,Ny,Nz,r))
-        c2fd2f_true = zeros((3,r,r))
-        d3fdfE_true = zeros((3,r,r))
-        d4ggg_true = zeros((r,r,r))
+        e3fd2f_true = zeros((3,r,r))
+        e4fdfE_true = zeros((3,r,r))
+        e6ggg_true = zeros((r,r,r))
         for i = 1:r
             fs[:,:,:,i] = sin.(i*a*x).*sin.(i*a*y).*sin.(i*a*z)
             gs[:,:,:,i] = cos.(i*a*x).*cos.(i*a*y).*cos.(i*a*z)
             dfs[:,:,:,i] = i*a*(cos.(i*a*x).*sin.(i*a*y).*sin.(i*a*z).+
                                 sin.(i*a*x).*cos.(i*a*y).*sin.(i*a*z).+
                                 sin.(i*a*x).*sin.(i*a*y).*cos.(i*a*z))
-            c2fd2f_true[:,i,i] .= -(i^2)*pi^3 / a
-            # Construct true value of d3(f,f,E), obtained using Mathematica
+            e3fd2f_true[:,i,i] .= -(i^2)*pi^3 / a
+            # Construct true value of e4(f,f,E), obtained using Mathematica
             for j = 1:r
                 tempsum1 = 0.0
                 tempsum2 = 0.0
@@ -130,9 +132,9 @@ runtests_fourier3D(;tolerance=1e-10::Float64) = @testset verbose = true "[3D] TE
                 end
                 tempsum1 = 0.25*2*pi*j*tempsum1
                 tempsum2 = 0.25*2*pi*tempsum2/a
-                d3fdfE_true[1,i,j] = alpha*tempsum1*tempsum2*tempsum2
-                d3fdfE_true[2,i,j] = alpha*tempsum2*tempsum1*tempsum2
-                d3fdfE_true[3,i,j] = alpha*tempsum2*tempsum2*tempsum1
+                e4fdfE_true[1,i,j] = alpha*tempsum1*tempsum2*tempsum2
+                e4fdfE_true[2,i,j] = alpha*tempsum2*tempsum1*tempsum2
+                e4fdfE_true[3,i,j] = alpha*tempsum2*tempsum2*tempsum1
             end
         
             for k = 1:r
@@ -152,27 +154,27 @@ runtests_fourier3D(;tolerance=1e-10::Float64) = @testset verbose = true "[3D] TE
                             tempsum = tempsum + 1
                         end
                         tempsum = 0.25*2*pi*tempsum/a
-                        d4ggg_true[i,j,k] = tempsum^3
+                        e6ggg_true[i,j,k] = tempsum^3
                     end
                 end
             end
         end
         
-        c2fdf = InnerProducts.compute_c2_tenop(fs,fs,FourierCoefsGradient_x)*dx*dy*dz
-        c2fd2f = InnerProducts.compute_c2_tenop(fs,dfs,FourierCoefsGradient_x)*dx*dy*dz
-        d3fdfE = InnerProducts.compute_d3_tenop(fs,dfs,E)*dx*dy*dz
-        d4ggg = InnerProducts.compute_d4_tenop(gs,gs,gs)*dx*dy*dz
-        error_c2fdf = norm(c2fdf)/sqrt(3*r*r)
-        error_c2fd2f = norm(c2fd2f_true.-c2fd2f)/norm(c2fd2f_true)
-        error_d3fdfE = norm(d3fdfE_true.-d3fdfE)/norm(d3fdfE_true)
-        error_d4ggg = norm(d4ggg_true.-d4ggg)/norm(d4ggg_true)
-        @test error_c2fdf <= tolerance
-        @test error_c2fd2f <= tolerance
-        @test error_d3fdfE <= tolerance
-        @test error_d4ggg <= tolerance
-        #println("error_c2fdf = ",error_c2fdf)
-        #println("error_c2fd2f = ",error_c2fd2f)
-        #println("error_d3fdfE = ",error_d3fdfE)
-        #println("error_d4ggg = ",error_d4ggg)
+        e3fdf = InnerProducts.compute_e3_tenop(fs,fs,FourierCoefsGradient_x)*dx*dy*dz
+        e3fd2f = InnerProducts.compute_e3_tenop(fs,dfs,FourierCoefsGradient_x)*dx*dy*dz
+        e4fdfE = InnerProducts.compute_e4_tenop(fs,dfs,E)*dx*dy*dz
+        e6ggg = InnerProducts.compute_e6_tenop(gs,gs,gs)*dx*dy*dz
+        error_e3fdf = norm(e3fdf)/sqrt(3*r*r)
+        error_e3fd2f = norm(e3fd2f_true.-e3fd2f)/norm(e3fd2f_true)
+        error_e4fdfE = norm(e4fdfE_true.-e4fdfE)/norm(e4fdfE_true)
+        error_e6ggg = norm(e6ggg_true.-e6ggg)/norm(e6ggg_true)
+        @test error_e3fdf <= tolerance
+        @test error_e3fd2f <= tolerance
+        @test error_e4fdfE <= tolerance
+        @test error_e6ggg <= tolerance
+        #println("error_e3fdf = ",error_e3fdf)
+        #println("error_e3fd2f = ",error_e3fd2f)
+        #println("error_e4fdfE = ",error_e4fdfE)
+        #println("error_e6ggg = ",error_e6ggg)
     end
 end

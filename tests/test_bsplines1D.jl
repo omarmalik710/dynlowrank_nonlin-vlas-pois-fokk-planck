@@ -9,6 +9,8 @@ using ..Initialize
 using ..mySplines
 using ..InnerProducts
 
+# Compares the matrices M and Mbar and the inner products e0 = <u,w>, e1 = <u,v w> and e2 = <u,w'> of the B-spline basis
+# with exact values, for Hermite polynomials and gaussians as functions u, w
 runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TESTS FOR B-SPLINES BASIS" begin
 
     @testset "B-splines matrices" begin
@@ -26,7 +28,7 @@ runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TE
         GalerkinMatrices = mySplines.compute_galerkin_matrices(BSplines)
 
         B = EvaluationMatrices.B
-        M_true = GalerkinMatrices.M00
+        M_true = GalerkinMatrices.M
         # Compute mass matrix by numerically integrating B-splines at evaluation points
         M = zeros((Nv,Nv))
         for i = 1:Nv
@@ -40,24 +42,25 @@ runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TE
 
         advections = ["ones","zeros"]
         # Append true matrices, each of which has two axes, for each advection case along the third axis
-        b1s_true = [M_true;;;zeros((Nv,Nv))]
-        @assert length(advections) == size(b1s_true)[end]
+        Mbars_true = [M_true;;;zeros((Nv,Nv))]
+        @assert length(advections) == size(Mbars_true)[end]
         @testset "advection = $(advections[n])" for n = eachindex(advections)
             SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection=advections[n])
-            b1 = SplinesDLRintegs.b1
-            error_b1 = norm(b1s_true[:,:,n].-b1)
-            norm_b1_true = norm(b1s_true[:,:,n])
-            if norm_b1_true > 0.0
-                error_b1 = error_b1/norm_b1_true
+            Mbar = SplinesDLRintegs.Mbar
+            error_Mbar = norm(Mbars_true[:,:,n].-Mbar)
+            norm_Mbar_true = norm(Mbars_true[:,:,n])
+            if norm_Mbar_true > 0.0
+                error_Mbar = error_Mbar/norm_Mbar_true
             end
-            @test error_b1 <= tolerance
-            #println("error_b1 = ",error_b1)
+            @test error_Mbar <= tolerance
+            #println("error_Mbar = ",error_Mbar)
         end
     end
 
     @testset "Integrals with Hermite polynomials" begin
 
         vh = variable(Polynomial{Rational{Int}})
+        # Hermite polynomial H_l(v)
         hermite(v::Float64,l::Int64) = SpecialPolynomials.basis(Hermite,l)(vh)(v)
 
         v_min = -1.0; v_max = 1.0; Nv_knots = 64; Nv_eval = 8192
@@ -74,7 +77,7 @@ runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TE
         B = EvaluationMatrices.B
 
         GalerkinMatrices = mySplines.compute_galerkin_matrices(BSplines)
-        M = GalerkinMatrices.M00
+        M = GalerkinMatrices.M
 
         # Construct r Hermite polynomials of degree up to r-1, set
         # r = splineorder to ensure exact evaluation of projection
@@ -92,18 +95,18 @@ runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TE
         #   H_{i-1}(v)*dH_{j-1}(v),
         # for i,j = 1,...,r from v = v_min to v = v_max
         # (Computing using the Polynomials and SpecialPolynomials libraries)
-        c0HH_true = zeros((r,r))
-        c1HH_true = zeros((r,r))
-        c2HH_true = zeros((r,r))
+        e0HH_true = zeros((r,r))
+        e1HH_true = zeros((r,r))
+        e2HH_true = zeros((r,r))
         weight = SpecialPolynomials.basis(Hermite,1)/2 # v
         for i = 1:r
             polyi = SpecialPolynomials.basis(Hermite,i-1) # H_{i-1}(v)
             for j = 1:r
                 polyj = SpecialPolynomials.basis(Hermite,j-1) # H_{j-1}(v)
                 dpolyj = Polynomials.derivative(polyj)
-                c0HH_true[i,j] = Polynomials.integrate(polyi*polyj,v_min,v_max)
-                c1HH_true[i,j] = Polynomials.integrate(polyi*weight*polyj,v_min,v_max)
-                c2HH_true[i,j] = Polynomials.integrate(polyi*dpolyj,v_min,v_max)
+                e0HH_true[i,j] = Polynomials.integrate(polyi*polyj,v_min,v_max)
+                e1HH_true[i,j] = Polynomials.integrate(polyi*weight*polyj,v_min,v_max)
+                e2HH_true[i,j] = Polynomials.integrate(polyi*dpolyj,v_min,v_max)
             end
         end
 
@@ -121,40 +124,42 @@ runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TE
         @test error_Heval <= tolerance
         #println("error_Heval = ",error_Heval)
 
-        c0HH = InnerProducts.compute_c0(Hcoefs,Hcoefs,GalerkinMatrices)
-        error_c0HH = norm(c0HH_true.-c0HH)/norm(c0HH_true)
-        @test error_c0HH <= tolerance
-        #println("error_c0HH = ",error_c0HH)
+        e0HH = InnerProducts.compute_e0(Hcoefs,Hcoefs,GalerkinMatrices)
+        error_e0HH = norm(e0HH_true.-e0HH)/norm(e0HH_true)
+        @test error_e0HH <= tolerance
+        #println("error_e0HH = ",error_e0HH)
 
         advections = ["off","ones","zeros"]
-        # Append true values of c1HH, which has two axes, for each advection case along the third axis
-        c1HHs_true = [c1HH_true;;;c0HH_true;;;zeros((r,r))]
-        @assert length(advections) == size(c1HHs_true)[end]
+        # Append true values of e1HH, which has two axes, for each advection case along the third axis
+        e1HHs_true = [e1HH_true;;;e0HH_true;;;zeros((r,r))]
+        @assert length(advections) == size(e1HHs_true)[end]
         @testset "advection = $(advections[n])" for n = eachindex(advections)
             SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection=advections[n])
-            c1HH = InnerProducts.compute_c1(Hcoefs,Hcoefs,SplinesDLRintegs)
-            error_c1HH = norm(c1HHs_true[:,:,n].-c1HH)
-            norm_c1HH_true = norm(c1HHs_true[:,:,n])
-            if norm_c1HH_true > 0.0
-                error_c1HH = error_c1HH/norm_c1HH_true
+            e1HH = InnerProducts.compute_e1(Hcoefs,Hcoefs,SplinesDLRintegs)
+            error_e1HH = norm(e1HHs_true[:,:,n].-e1HH)
+            norm_e1HH_true = norm(e1HHs_true[:,:,n])
+            if norm_e1HH_true > 0.0
+                error_e1HH = error_e1HH/norm_e1HH_true
             end
-            @test error_c1HH <= tolerance
-            #println("error_c1HH = ",error_c1HH)
+            @test error_e1HH <= tolerance
+            #println("error_e1HH = ",error_e1HH)
         end
 
         SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection="off")
-        c2HH = InnerProducts.compute_c2(Hcoefs,Hcoefs,SplinesDLRintegs)
-        error_c2HH = norm(c2HH_true.-c2HH)/norm(c2HH_true)
-        @test error_c2HH <= tolerance
-        #println("error_c2HH = ",error_c2HH)
+        e2HH = InnerProducts.compute_e2(Hcoefs,Hcoefs,SplinesDLRintegs)
+        error_e2HH = norm(e2HH_true.-e2HH)/norm(e2HH_true)
+        @test error_e2HH <= tolerance
+        #println("error_e2HH = ",error_e2HH)
     end
     
     @testset "Integrals with gaussians" begin
 
+        # Gaussian sqrt(gamm/pi)*exp(-gamm*v^2)
         function funcv(v::Float64,gamm::Float64)
             return (sqrt(gamm/pi))*exp(-gamm*v.^2)
         end
 
+        # Derivative of funcv
         function dfuncv(v::Float64,gamm::Float64)
             return -2*gamm*v*funcv(v,gamm)
         end
@@ -173,7 +178,7 @@ runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TE
         B = EvaluationMatrices.B
 
         GalerkinMatrices = mySplines.compute_galerkin_matrices(BSplines)
-        M = GalerkinMatrices.M00
+        M = GalerkinMatrices.M
 
         # Construct r Gaussians of uniformly-sampled widths
         gamms = [0.2,0.3,0.4,0.5,0.6]
@@ -191,16 +196,16 @@ runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TE
         #   g_{i}(v)*d2g_{j}(v),
         # for i,j = 1,...,r from v = v_min to v = v_max
         # (Computing using Mathematica)
-        c0gg_true = zeros((r,r))
-        c1gdg_true = zeros((r,r))
-        c2gdg_true = zeros((r,r))
+        e0gg_true = zeros((r,r))
+        e1gdg_true = zeros((r,r))
+        e2gdg_true = zeros((r,r))
         for i = 1:r
             gammi = gamms[i]
             for j = 1:r
                 gammj = gamms[j]
-                c0gg_true[i,j] = sqrt(gammi*gammj/((gammi+gammj)*pi))
-                c1gdg_true[i,j] = -sqrt(gammi/pi)*(gammj/(gammi+gammj))^(1.5)
-                c2gdg_true[i,j] = -(2/sqrt(pi))*((gammi*gammj)/(gammi+gammj))^(1.5)
+                e0gg_true[i,j] = sqrt(gammi*gammj/((gammi+gammj)*pi))
+                e1gdg_true[i,j] = -sqrt(gammi/pi)*(gammj/(gammi+gammj))^(1.5)
+                e2gdg_true[i,j] = -(2/sqrt(pi))*((gammi*gammj)/(gammi+gammj))^(1.5)
             end
         end
 
@@ -228,45 +233,45 @@ runtests_bsplines1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D] TE
         #println("error_geval = ",error_geval)
         #println("error_dgeval = ",error_dgeval)
 
-        c0gg = InnerProducts.compute_c0(gcoefs,gcoefs,GalerkinMatrices)
-        error_c0gg = norm(c0gg_true.-c0gg)/norm(c0gg_true)
-        @test error_c0gg <= tolerance
-        #println("error_c0gg = ",error_c0gg)
+        e0gg = InnerProducts.compute_e0(gcoefs,gcoefs,GalerkinMatrices)
+        error_e0gg = norm(e0gg_true.-e0gg)/norm(e0gg_true)
+        @test error_e0gg <= tolerance
+        #println("error_e0gg = ",error_e0gg)
 
         advections = ["off","ones","zeros"]
-        c1ggs_true = [zeros(r,r);;;c0gg_true;;;zeros(r,r)]
-        c1gdgs_true = [c1gdg_true;;;zeros(r,r);;;zeros(r,r)]
-        @assert length(advections) == size(c1ggs_true)[end]
-        @assert length(advections) == size(c1gdgs_true)[end]
+        e1ggs_true = [zeros(r,r);;;e0gg_true;;;zeros(r,r)]
+        e1gdgs_true = [e1gdg_true;;;zeros(r,r);;;zeros(r,r)]
+        @assert length(advections) == size(e1ggs_true)[end]
+        @assert length(advections) == size(e1gdgs_true)[end]
         @testset "advection = $(advections[n])" for n = eachindex(advections)
             SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection=advections[n])
-            c1gg = InnerProducts.compute_c1(gcoefs,gcoefs,SplinesDLRintegs)
-            error_c1gg = norm(c1ggs_true[:,:,n].-c1gg)
-            norm_c1gg_true = norm(c1ggs_true[:,:,n])
-            if norm_c1gg_true > 0.0
-                error_c1gg = error_c1gg/norm_c1gg_true
+            e1gg = InnerProducts.compute_e1(gcoefs,gcoefs,SplinesDLRintegs)
+            error_e1gg = norm(e1ggs_true[:,:,n].-e1gg)
+            norm_e1gg_true = norm(e1ggs_true[:,:,n])
+            if norm_e1gg_true > 0.0
+                error_e1gg = error_e1gg/norm_e1gg_true
             end
-            @test error_c1gg <= tolerance
-            #println("error_c1gg = ",error_c1gg)
+            @test error_e1gg <= tolerance
+            #println("error_e1gg = ",error_e1gg)
 
-            c1gdg = InnerProducts.compute_c1(gcoefs,dgcoefs,SplinesDLRintegs)
-            error_c1gdg = norm(c1gdgs_true[:,:,n].-c1gdg)
-            norm_c1gdg_true = norm(c1gdgs_true[:,:,n])
-            if norm_c1gdg_true > 0.0
-                error_c1gdg = error_c1gdg/norm_c1gdg_true
+            e1gdg = InnerProducts.compute_e1(gcoefs,dgcoefs,SplinesDLRintegs)
+            error_e1gdg = norm(e1gdgs_true[:,:,n].-e1gdg)
+            norm_e1gdg_true = norm(e1gdgs_true[:,:,n])
+            if norm_e1gdg_true > 0.0
+                error_e1gdg = error_e1gdg/norm_e1gdg_true
             end
-            @test error_c1gdg <= tolerance
-            #println("error_c1gdg = ",error_c1gdg)
+            @test error_e1gdg <= tolerance
+            #println("error_e1gdg = ",error_e1gdg)
         end
 
         SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection="off")
-        c2gg = InnerProducts.compute_c2(gcoefs,gcoefs,SplinesDLRintegs)
-        c2gdg = InnerProducts.compute_c2(gcoefs,dgcoefs,SplinesDLRintegs)
-        error_c2gg = norm(c2gg)/r
-        error_c2gdg = norm(c2gdg_true.-c2gdg)/norm(c2gdg_true)
-        @test error_c2gg <= tolerance
-        @test error_c2gdg <= tolerance
-        #println("error_c2gg = ",error_c2gg)
-        #println("error_c2gdg = ",error_c2gdg)
+        e2gg = InnerProducts.compute_e2(gcoefs,gcoefs,SplinesDLRintegs)
+        e2gdg = InnerProducts.compute_e2(gcoefs,dgcoefs,SplinesDLRintegs)
+        error_e2gg = norm(e2gg)/r
+        error_e2gdg = norm(e2gdg_true.-e2gdg)/norm(e2gdg_true)
+        @test error_e2gg <= tolerance
+        @test error_e2gdg <= tolerance
+        #println("error_e2gg = ",error_e2gg)
+        #println("error_e2gdg = ",error_e2gdg)
     end
 end

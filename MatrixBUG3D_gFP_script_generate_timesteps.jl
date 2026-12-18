@@ -1,3 +1,5 @@
+# Splits the time steps 1,...,Nt of a simulation into jobs of timestep_size steps and writes the pairs "Nstart,Nend", separated by spaces, to Ns.txt.
+# Each pair gives the command-line arguments of one run of MatrixBUG3D_gFP_script.jl
 using JLD
 
 # Nt = time_final/dt of the test case in MatrixBUG3D_gFP_script.jl: 12500 (equilibrium), 2000 (linear Landau

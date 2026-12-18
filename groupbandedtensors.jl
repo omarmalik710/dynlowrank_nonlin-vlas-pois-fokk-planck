@@ -3,11 +3,15 @@
 
 Prototype of N-mode "group-banded" tensors and banded kernels for
 
-    v:     out[k1,k2,k3,i,j] = Σ T1[k1,m1,l1] T2[k2,m2,l2] T3[k3,m3,l3] cMu[m1,m2,m3,i] cNu[l1,l2,l3,j]
-    vproj: out[ip,i,j]       = Σ cMu[k1,k2,k3,ip] * (v-term)[k1,k2,k3,i,j]
+    v:     out[lp1,lp2,lp3,i1,j1] = Σ T1[lp1,l1,k1] T2[lp2,l2,k2] T3[lp3,l3,k3] dtilde[l1,l2,l3,i1] dbar[k1,k2,k3,j1]
+    vproj: out[ip1,i1,j1]         = Σ dtilde[lp1,lp2,lp3,ip1] * (v-term)[lp1,lp2,lp3,i1,j1]
 
 where T1, T2, T3 are 3-mode banded Galerkin tensors (BSplineKit `BandedTensor3D`, or
-`PermutedDimsArray`s of them).
+`PermutedDimsArray`s of them). These are the contractions in eq:colltermLstep1 and
+eq:colltermLstep2 of the paper, with dtilde = d̃, dbar = d̄, out = d, and the indices
+lp1, lp2, lp3 = ℓ'1, ℓ'2, ℓ'3, l1, l2, l3 = ℓ1, ℓ2, ℓ3, k1, k2, k3 = k1, k2, k3 and i1, j1 (ranks).
+In the collision term, d̃ contains the B-spline coefficients of V (or L) and d̄ those of φ or ψ;
+the tensors T^{s1,s2,s3} for each term are given by eq:colltermL.
 
 A tensor is *group-banded* when its modes are split into
   * band groups: sets of modes that are mutually banded. One mode is the anchor; every
@@ -19,13 +23,13 @@ axis per non-anchor mode, next to the free axes. `BandedTensor3D` is the special
 a single group of three modes.
 
 Three kernels are provided:
-  (A) `apply_tensor_kron_v_lstep1!`. The contraction order of eq. (colltermLstep1) in
-      the notes: the banded X and Y of (B), then a dense N⁴rs intermediate
-      W = Σ_{l2,m3} Y X (the band structure is lost here), then T1 applied to W.
+  (A) `apply_tensor_kron_v_lstep1!`. The contraction order of eq:colltermLstep1 in
+      the paper: the banded X and Y of (B), then a dense N⁴rs intermediate
+      W = Σ_{k2,l3} Y X (the band structure is lost here), then T1 applied to W.
   (B) `apply_tensor_kron_v_banded!` / `_vproj_banded!`. The contraction order of
-      eq. (colltermLstep2): group-banded intermediates X (1 group), Y (1 group) and P (2 groups).
+      eq:colltermLstep2: group-banded intermediates X (1 group), Y (1 group) and P (2 groups).
   (C) `apply_tensor_kron_v_fused!` / `_vproj_fused!`. These work matrix-free on local
-      w³ patches, reusing partial products per (k2,k3), and store no large intermediates.
+      w³ patches, reusing partial products per (lp2,lp3), and store no large intermediates.
 """
 module GroupBandedTensors
 
@@ -61,8 +65,10 @@ struct GroupBandedTensor{T,N,D} <: AbstractArray{T,N}
     data      :: Array{T,D}
 end
 
+# Size of the N-mode tensor (not of `data`)
 Base.size(A::GroupBandedTensor) = A.dims
 
+# Entry of the N-mode tensor, where entries outside of the bands are zero
 @inline function Base.getindex(A::GroupBandedTensor{T,N,D}, I::Vararg{Int,N}) where {T,N,D}
     @boundscheck checkbounds(A, I...)
     valid = true
@@ -103,24 +109,26 @@ back to a dense O(N³) scan.
 function band_entries(T::BandedTensor3D)
     N1, N2, N3 = size(T)
     I = Int[]; J = Int[]; K = Int[]; V = Float64[]
-    for l in 1:N3
-        inds = band_indices(T, l)
-        S = parent(T[:, :, l])
-        for (jj, m) in enumerate(inds), (ii, k) in enumerate(inds)
-            (1 <= k <= N1 && 1 <= m <= N2) || continue
+    for k in 1:N3
+        inds = band_indices(T, k)
+        S = parent(T[:, :, k])
+        for (jj, l) in enumerate(inds), (ii, lp) in enumerate(inds)
+            (1 <= lp <= N1 && 1 <= l <= N2) || continue
             v = S[ii, jj]
             iszero(v) && continue
-            push!(I, k); push!(J, m); push!(K, l); push!(V, v)
+            push!(I, lp); push!(J, l); push!(K, k); push!(V, v)
         end
     end
     BandEntries((N1, N2, N3), (I, J, K), V)
 end
 
+# Non-zeros of a permuted `BandedTensor3D`: those of the parent with permuted index lists
 function band_entries(T::PermutedDimsArray{<:Any,3,perm,iperm,<:BandedTensor3D}) where {perm,iperm}
     E = band_entries(parent(T))
     BandEntries(size(T), ntuple(n -> E.idx[perm[n]], 3), E.v)
 end
 
+# Dense scan for all other tensors
 function band_entries(T::AbstractArray{<:Real,3})
     I = Int[]; J = Int[]; K = Int[]; V = Float64[]
     for c in CartesianIndices(T)
@@ -146,6 +154,7 @@ struct AnchoredEntries
     width   :: Int
 end
 
+# Group the entries of `E` by their mode-1 index, with `offmode` as offset mode and `conmode` as contracted mode
 function anchor_entries(E::BandEntries, offmode::Int, conmode::Int)
     A = E.idx[1]; O = E.idx[offmode]; C = E.idx[conmode]
     rel = O .- A
@@ -165,7 +174,7 @@ end
     reanchor(E::BandEntries) -> GroupBandedTensor
 
 Store a 3-mode banded tensor as one band group anchored at mode 1, with data layout
-`(d2, d3, k1)`. This gives the slices `T[k1, :, :]` as dense `w×w` blocks, which the fused
+`(d2, d3, lp1)`. This gives the slices `T[lp1, :, :]` as dense `w×w` blocks, which the fused
 kernel needs. `BandedTensor3D` itself is the same structure anchored at mode 3.
 """
 function reanchor(E::BandEntries)
@@ -203,6 +212,7 @@ struct OpCounter
     madds   :: Threads.Atomic{Int}
     entries :: Threads.Atomic{Int}
 end
+# Counter starting from zero; `addops!` adds n multiply-adds and `addmem!` the number of entries of the array A
 OpCounter() = OpCounter(Threads.Atomic{Int}(0), Threads.Atomic{Int}(0))
 addops!(::Nothing, n) = nothing
 addops!(c::OpCounter, n) = (Threads.atomic_add!(c.madds, Int(n)); nothing)
@@ -213,6 +223,7 @@ addmem!(c::OpCounter, A) = (Threads.atomic_add!(c.entries, length(A)); nothing)
 # Threading helper: split 1:n into chunks; each task gets its own scratch from `init`.
 # =====================================================================================
 
+# Runs f(range, init()) for each chunk in its own task and returns the results of all tasks
 function tchunks(f, n::Int, init)
     nt = min(Threads.nthreads(), n)
     ranges = [((c - 1) * n ÷ nt + 1):(c * n ÷ nt) for c in 1:nt]
@@ -229,31 +240,32 @@ Pre-processed band structure of (T1, T2, T3) for kernel (B). Build it once per s
 Galerkin tensors; the cost is O(N w²).
 """
 struct KronBandedPlan
-    G1 :: AnchoredEntries   # T1[k1,m1,l1]: anchor k1, offset l1, contract m1
-    G2 :: AnchoredEntries   # T2[k2,m2,l2]: anchor k2, offset l2, contract m2
-    G3 :: AnchoredEntries   # T3[k3,m3,l3]: anchor k3, offset m3, contract l3
+    G1 :: AnchoredEntries   # T1[lp1,l1,k1]: anchor lp1, offset k1, contract l1
+    G2 :: AnchoredEntries   # T2[lp2,l2,k2]: anchor lp2, offset k2, contract l2
+    G3 :: AnchoredEntries   # T3[lp3,l3,k3]: anchor lp3, offset l3, contract k3
     dimsT :: NTuple{3,Dims{3}}
 end
 
+# Plan for the given tensors, with the anchor, offset and contracted modes listed above
 KronBandedPlan(T1, T2, T3) =
     KronBandedPlan(anchor_entries(band_entries(T1), 3, 2),
                    anchor_entries(band_entries(T2), 3, 2),
                    anchor_entries(band_entries(T3), 2, 3),
                    (size(T1), size(T2), size(T3)))
 
-# X[j, l1, l2, d3, k3] = Σ_l3 T3[k3, m3(d3), l3] cNu[l1, l2, l3, j]
+# X[j1, k1, k2, d3, lp3] = Σ_k3 T3[lp3, l3(d3), k3] dbar[k1, k2, k3, j1]
 function form_X(Bp::Array{Float64,4}, G3::AnchoredEntries, ctr = nothing)
-    s, N1l, N2l, N3l = size(Bp)
-    L = s * N1l * N2l
-    X = zeros(s, N1l, N2l, G3.width, G3.nanchor)
+    s, N1k, N2k, N3k = size(Bp)
+    L = s * N1k * N2k
+    X = zeros(s, N1k, N2k, G3.width, G3.nanchor)
     Xm = reshape(X, L, G3.width, G3.nanchor)
-    Bm = reshape(Bp, L, N3l)
-    tchunks(G3.nanchor, () -> nothing) do ks, _
+    Bm = reshape(Bp, L, N3k)
+    tchunks(G3.nanchor, () -> nothing) do lps, _
         cnt = 0
-        @inbounds for k in ks, e in G3.ptr[k]:(G3.ptr[k + 1] - 1)
+        @inbounds for lp in lps, e in G3.ptr[lp]:(G3.ptr[lp + 1] - 1)
             d = G3.d[e]; c = G3.c[e]; v = G3.v[e]
             @simd for q in 1:L
-                Xm[q, d, k] += v * Bm[q, c]
+                Xm[q, d, lp] += v * Bm[q, c]
             end
             cnt += L
         end
@@ -262,42 +274,42 @@ function form_X(Bp::Array{Float64,4}, G3::AnchoredEntries, ctr = nothing)
     X
 end
 
-# Y[i, m3, d2, k2, m1] = Σ_m2 T2[k2, m2, l2(d2)] cMu[m1, m2, m3, i]
+# Y[i1, l3, d2, lp2, l1] = Σ_l2 T2[lp2, l2, k2(d2)] dtilde[l1, l2, l3, i1]
 function form_Y(Ap::Array{Float64,4}, G2::AnchoredEntries, ctr = nothing)
-    r, N3m, N1m, N2m = size(Ap)          # Ap[i, m3, m1, m2]
-    L = r * N3m
-    Y = zeros(r, N3m, G2.width, G2.nanchor, N1m)
-    Ym = reshape(Y, L, G2.width, G2.nanchor, N1m)
-    Am = reshape(Ap, L, N1m, N2m)
-    tchunks(G2.nanchor, () -> nothing) do ks, _
+    r, N3l, N1l, N2l = size(Ap)          # Ap[i1, l3, l1, l2]
+    L = r * N3l
+    Y = zeros(r, N3l, G2.width, G2.nanchor, N1l)
+    Ym = reshape(Y, L, G2.width, G2.nanchor, N1l)
+    Am = reshape(Ap, L, N1l, N2l)
+    tchunks(G2.nanchor, () -> nothing) do lps, _
         cnt = 0
-        @inbounds for k in ks, e in G2.ptr[k]:(G2.ptr[k + 1] - 1)
+        @inbounds for lp in lps, e in G2.ptr[lp]:(G2.ptr[lp + 1] - 1)
             d = G2.d[e]; c = G2.c[e]; v = G2.v[e]
-            for m1 in 1:N1m
+            for l1 in 1:N1l
                 @simd for q in 1:L
-                    Ym[q, d, k, m1] += v * Am[q, m1, c]
+                    Ym[q, d, lp, l1] += v * Am[q, l1, c]
                 end
             end
-            cnt += L * N1m
+            cnt += L * N1l
         end
         addops!(ctr, cnt)
     end
     Y
 end
 
-# P[i, m3, d2, k2, d1, k1] = Σ_m1 T1[k1, m1, l1(d1)] Y[i, m3, d2, k2, m1]
+# P[i1, l3, d2, lp2, d1, lp1] = Σ_l1 T1[lp1, l1, k1(d1)] Y[i1, l3, d2, lp2, l1]
 function form_P(Y::Array{Float64,5}, G1::AnchoredEntries, ctr = nothing)
-    r, N3m, w2, K2, N1m = size(Y)
-    L = r * N3m * w2 * K2
-    P = zeros(r, N3m, w2, K2, G1.width, G1.nanchor)
+    r, N3l, w2, N2lp, N1l = size(Y)
+    L = r * N3l * w2 * N2lp
+    P = zeros(r, N3l, w2, N2lp, G1.width, G1.nanchor)
     Pm = reshape(P, L, G1.width, G1.nanchor)
-    Ym = reshape(Y, L, N1m)
-    tchunks(G1.nanchor, () -> nothing) do ks, _
+    Ym = reshape(Y, L, N1l)
+    tchunks(G1.nanchor, () -> nothing) do lps, _
         cnt = 0
-        @inbounds for k in ks, e in G1.ptr[k]:(G1.ptr[k + 1] - 1)
+        @inbounds for lp in lps, e in G1.ptr[lp]:(G1.ptr[lp + 1] - 1)
             d = G1.d[e]; c = G1.c[e]; v = G1.v[e]
             @simd for q in 1:L
-                Pm[q, d, k] += v * Ym[q, c]
+                Pm[q, d, lp] += v * Ym[q, c]
             end
             cnt += L
         end
@@ -307,62 +319,62 @@ function form_P(Y::Array{Float64,5}, G1::AnchoredEntries, ctr = nothing)
 end
 
 """
-    banded_intermediates(cMu, cNu, plan) -> (X, Y, P)
+    banded_intermediates(dtilde, dbar, plan) -> (X, Y, P)
 
 The three intermediates of kernel (B), wrapped as `GroupBandedTensor`s, with modes in
 the same order as the dense intermediates of the `@tensor` expression:
-X[k3,m3,l1,l2,j], Y[k2,l2,m1,m3,i], P[k1,l1,k2,l2,m3,i].
+X[lp3,l3,k1,k2,j1], Y[lp2,k2,l1,l3,i1], P[lp1,k1,lp2,k2,l3,i1].
 """
-function banded_intermediates(cMu, cNu, plan::KronBandedPlan)
+function banded_intermediates(dtilde, dbar, plan::KronBandedPlan)
     G1, G2, G3 = plan.G1, plan.G2, plan.G3
-    Ap = permutedims(cMu, (4, 3, 1, 2)); Bp = permutedims(cNu, (4, 1, 2, 3))
+    Ap = permutedims(dtilde, (4, 3, 1, 2)); Bp = permutedims(dbar, (4, 1, 2, 3))
     X = form_X(Bp, G3); Y = form_Y(Ap, G2); P = form_P(Y, G1)
-    s, N1l, N2l = size(Bp, 1), size(Bp, 2), size(Bp, 3)
-    r, N3m, N1m = size(Ap, 1), size(Ap, 2), size(Ap, 3)
-    Xg = GroupBandedTensor((G3.nanchor, N3m, N1l, N2l, s),
+    s, N1k, N2k = size(Bp, 1), size(Bp, 2), size(Bp, 3)
+    r, N3l, N1l = size(Ap, 1), size(Ap, 2), size(Ap, 3)
+    Xg = GroupBandedTensor((G3.nanchor, N3l, N1k, N2k, s),
                            ((:free, 5), (:free, 3), (:free, 4), (:offset, 2), (:anchor, 1)),
                            (0, 1, 0, 0, 0), (0, G3.off0, 0, 0, 0), X)
-    Yg = GroupBandedTensor((G2.nanchor, N2l, N1m, N3m, r),
+    Yg = GroupBandedTensor((G2.nanchor, N2k, N1l, N3l, r),
                            ((:free, 5), (:free, 4), (:offset, 2), (:anchor, 1), (:free, 3)),
                            (0, 1, 0, 0, 0), (0, G2.off0, 0, 0, 0), Y)
-    Pg = GroupBandedTensor((G1.nanchor, N1l, G2.nanchor, N2l, N3m, r),
+    Pg = GroupBandedTensor((G1.nanchor, N1k, G2.nanchor, N2k, N3l, r),
                            ((:free, 6), (:free, 5), (:offset, 4), (:anchor, 3), (:offset, 2), (:anchor, 1)),
                            (0, 1, 0, 3, 0, 0), (0, G1.off0, 0, G2.off0, 0, 0), P)
     Xg, Yg, Pg
 end
 
-# Final contraction over (l1, l2, m3). Calls `sink(k1, k2, k3, outk, scratch)` once per
-# output point, where outk[i, j] holds out[k1,k2,k3,i,j].
+# Final contraction over (k1, k2, l3). Calls `sink(lp1, lp2, lp3, outlp, scratch)` once per
+# output point, where outlp[i1, j1] holds out[lp1,lp2,lp3,i1,j1].
 function final_contract!(sink, P, X, plan::KronBandedPlan, scratch_init, ctr = nothing)
     G1, G2, G3 = plan.G1, plan.G2, plan.G3
-    r, N3m = size(P, 1), size(P, 2)
-    s, N1l, N2l = size(X, 1), size(X, 2), size(X, 3)
-    K1, K2, K3 = G1.nanchor, G2.nanchor, G3.nanchor
+    r, N3l = size(P, 1), size(P, 2)
+    s, N1k, N2k = size(X, 1), size(X, 2), size(X, 3)
+    N1lp, N2lp, N3lp = G1.nanchor, G2.nanchor, G3.nanchor
     o1, o2, o3 = G1.off0, G2.off0, G3.off0
-    tchunks(K3, () -> (zeros(r, s), scratch_init())) do k3s, (outk, scr)
+    tchunks(N3lp, () -> (zeros(r, s), scratch_init())) do lp3s, (outlp, scr)
         cnt = 0
-        @inbounds for k3 in k3s, k2 in 1:K2, k1 in 1:K1
-            fill!(outk, 0.0)
+        @inbounds for lp3 in lp3s, lp2 in 1:N2lp, lp1 in 1:N1lp
+            fill!(outlp, 0.0)
             for d3 in 1:G3.width
-                m3 = k3 + o3 + d3 - 1
-                1 <= m3 <= N3m || continue
+                l3 = lp3 + o3 + d3 - 1
+                1 <= l3 <= N3l || continue
                 for d2 in 1:G2.width
-                    l2 = k2 + o2 + d2 - 1
-                    1 <= l2 <= N2l || continue
+                    k2 = lp2 + o2 + d2 - 1
+                    1 <= k2 <= N2k || continue
                     for d1 in 1:G1.width
-                        l1 = k1 + o1 + d1 - 1
-                        1 <= l1 <= N1l || continue
-                        for j in 1:s
-                            x = X[j, l1, l2, d3, k3]
-                            @simd for i in 1:r
-                                outk[i, j] += P[i, m3, d2, k2, d1, k1] * x
+                        k1 = lp1 + o1 + d1 - 1
+                        1 <= k1 <= N1k || continue
+                        for j1 in 1:s
+                            x = X[j1, k1, k2, d3, lp3]
+                            @simd for i1 in 1:r
+                                outlp[i1, j1] += P[i1, l3, d2, lp2, d1, lp1] * x
                             end
                         end
                         cnt += r * s
                     end
                 end
             end
-            sink(k1, k2, k3, outk, scr)
+            sink(lp1, lp2, lp3, outlp, scr)
         end
         addops!(ctr, cnt)
         scr
@@ -370,42 +382,43 @@ function final_contract!(sink, P, X, plan::KronBandedPlan, scratch_init, ctr = n
 end
 
 """In-place, accumulating (`output .+= ...`) banded version of `apply_tensor_kron_v_tenop!`."""
-function apply_tensor_kron_v_banded!(output::AbstractArray{Float64,5}, cMu, cNu, T1, T2, T3;
+function apply_tensor_kron_v_banded!(output::AbstractArray{Float64,5}, dtilde, dbar, T1, T2, T3;
                                      plan::KronBandedPlan = KronBandedPlan(T1, T2, T3), counter = nothing)
-    Ap = permutedims(cMu, (4, 3, 1, 2)); Bp = permutedims(cNu, (4, 1, 2, 3))
+    Ap = permutedims(dtilde, (4, 3, 1, 2)); Bp = permutedims(dbar, (4, 1, 2, 3))
     X = form_X(Bp, plan.G3, counter)
     Y = form_Y(Ap, plan.G2, counter)
     P = form_P(Y, plan.G1, counter)
     addmem!(counter, X); addmem!(counter, Y); addmem!(counter, P)
     Y = nothing
-    r, s = size(cMu, 4), size(cNu, 4)
-    final_contract!(P, X, plan, () -> nothing, counter) do k1, k2, k3, outk, _
-        @inbounds for j in 1:s, i in 1:r
-            output[k1, k2, k3, i, j] += outk[i, j]
+    r, s = size(dtilde, 4), size(dbar, 4)
+    final_contract!(P, X, plan, () -> nothing, counter) do lp1, lp2, lp3, outlp, _
+        @inbounds for j1 in 1:s, i1 in 1:r
+            output[lp1, lp2, lp3, i1, j1] += outlp[i1, j1]
         end
     end
     output
 end
 
-function apply_tensor_kron_v_banded(cMu, cNu, T1, T2, T3; kwargs...)
-    out = zeros(size(T1, 1), size(T2, 1), size(T3, 1), size(cMu, 4), size(cNu, 4))
-    apply_tensor_kron_v_banded!(out, cMu, cNu, T1, T2, T3; kwargs...)
+# As `apply_tensor_kron_v_banded!`, but returns a new array of size (N1,N2,N3,r,s)
+function apply_tensor_kron_v_banded(dtilde, dbar, T1, T2, T3; kwargs...)
+    out = zeros(size(T1, 1), size(T2, 1), size(T3, 1), size(dtilde, 4), size(dbar, 4))
+    apply_tensor_kron_v_banded!(out, dtilde, dbar, T1, T2, T3; kwargs...)
 end
 
 """In-place, accumulating banded version of `apply_tensor_kron_vproj_tenop!`."""
-function apply_tensor_kron_vproj_banded!(output::AbstractArray{Float64,3}, cMu, cNu, T1, T2, T3;
+function apply_tensor_kron_vproj_banded!(output::AbstractArray{Float64,3}, dtilde, dbar, T1, T2, T3;
                                          plan::KronBandedPlan = KronBandedPlan(T1, T2, T3), counter = nothing)
-    Ap = permutedims(cMu, (4, 3, 1, 2)); Bp = permutedims(cNu, (4, 1, 2, 3))
+    Ap = permutedims(dtilde, (4, 3, 1, 2)); Bp = permutedims(dbar, (4, 1, 2, 3))
     X = form_X(Bp, plan.G3, counter)
     Y = form_Y(Ap, plan.G2, counter)
     P = form_P(Y, plan.G1, counter)
     addmem!(counter, X); addmem!(counter, Y); addmem!(counter, P)
     Y = nothing
-    r, s = size(cMu, 4), size(cNu, 4)
-    @assert size(cMu)[1:3] == (size(T1, 1), size(T2, 1), size(T3, 1))
-    accs = final_contract!(P, X, plan, () -> zeros(r, r, s), counter) do k1, k2, k3, outk, acc
-        @inbounds for j in 1:s, i in 1:r, ip in 1:r
-            acc[ip, i, j] += cMu[k1, k2, k3, ip] * outk[i, j]
+    r, s = size(dtilde, 4), size(dbar, 4)
+    @assert size(dtilde)[1:3] == (size(T1, 1), size(T2, 1), size(T3, 1))
+    accs = final_contract!(P, X, plan, () -> zeros(r, r, s), counter) do lp1, lp2, lp3, outlp, acc
+        @inbounds for j1 in 1:s, i1 in 1:r, ip1 in 1:r
+            acc[ip1, i1, j1] += dtilde[lp1, lp2, lp3, ip1] * outlp[i1, j1]
         end
     end
     for acc in accs
@@ -414,45 +427,46 @@ function apply_tensor_kron_vproj_banded!(output::AbstractArray{Float64,3}, cMu, 
     output
 end
 
-function apply_tensor_kron_vproj_banded(cMu, cNu, T1, T2, T3; kwargs...)
-    r, s = size(cMu, 4), size(cNu, 4)
-    apply_tensor_kron_vproj_banded!(zeros(r, r, s), cMu, cNu, T1, T2, T3; kwargs...)
+# As `apply_tensor_kron_vproj_banded!`, but returns a new array of size (r,r,s)
+function apply_tensor_kron_vproj_banded(dtilde, dbar, T1, T2, T3; kwargs...)
+    r, s = size(dtilde, 4), size(dbar, 4)
+    apply_tensor_kron_vproj_banded!(zeros(r, r, s), dtilde, dbar, T1, T2, T3; kwargs...)
 end
 
 # =====================================================================================
-# Kernel (A): contraction order of eq. (colltermLstep1)
-#   Y[i,m3,d2,k2,m1]   = Σ_m2 T2[k2,m2,l2(d2)] cMu[m1,m2,m3,i]       (banded, as in (B))
-#   X[j,l1,l2,d3,k3]   = Σ_l3 T3[k3,m3(d3),l3] cNu[l1,l2,l3,j]       (banded, as in (B))
-#   W[i,m1,j,l1,k2,k3] = Σ_{l2,m3} Y X                               (dense: N⁴ r s)
-#   out[k1,k2,k3,i,j]  = Σ_{m1,l1} T1[k1,m1,l1] W[i,m1,j,l1,k2,k3]
+# Kernel (A): contraction order of eq:colltermLstep1
+#   Y[i1,l3,d2,lp2,l1]     = Σ_l2 T2[lp2,l2,k2(d2)] dtilde[l1,l2,l3,i1]   (banded, as in (B))
+#   X[j1,k1,k2,d3,lp3]     = Σ_k3 T3[lp3,l3(d3),k3] dbar[k1,k2,k3,j1]     (banded, as in (B))
+#   W[i1,l1,j1,k1,lp2,lp3] = Σ_{k2,l3} Y X                                (dense: N⁴ r s)
+#   out[lp1,lp2,lp3,i1,j1] = Σ_{l1,k1} T1[lp1,l1,k1] W[i1,l1,j1,k1,lp2,lp3]
 # =====================================================================================
 
-# W[:, :, :, :, k2, k3] = A Bᵀ with A[(i,m1),q], B[(j,l1),q] packed over the valid
-# band pairs q = (d2, d3). One GEMM per (k2, k3); threads over (k2, k3) with BLAS on 1 thread.
+# W[:, :, :, :, lp2, lp3] = A Bᵀ with A[(i1,l1),q], B[(j1,k1),q] packed over the valid
+# band pairs q = (d2, d3). One GEMM per (lp2, lp3); threads over (lp2, lp3) with BLAS on 1 thread.
 function form_W(Y::Array{Float64,5}, X::Array{Float64,5}, plan::KronBandedPlan, ctr = nothing)
     G2, G3 = plan.G2, plan.G3
-    r, N3m, w2, K2, N1m = size(Y)
-    s, N1l, N2l, w3, K3 = size(X)
-    W = Array{Float64}(undef, r, N1m, s, N1l, K2, K3)
-    Wm = reshape(W, r * N1m, s * N1l, K2 * K3)
+    r, N3l, w2, N2lp, N1l = size(Y)
+    s, N1k, N2k, w3, N3lp = size(X)
+    W = Array{Float64}(undef, r, N1l, s, N1k, N2lp, N3lp)
+    Wm = reshape(W, r * N1l, s * N1k, N2lp * N3lp)
     nb = BLAS.get_num_threads(); BLAS.set_num_threads(1)
     try
-        tchunks(K2 * K3, () -> (zeros(r, N1m, w2 * w3), zeros(s, N1l, w2 * w3))) do kk, (A, B)
-            @inbounds for lin in kk
-                k2 = (lin - 1) % K2 + 1; k3 = (lin - 1) ÷ K2 + 1
+        tchunks(N2lp * N3lp, () -> (zeros(r, N1l, w2 * w3), zeros(s, N1k, w2 * w3))) do lps, (A, B)
+            @inbounds for lin in lps
+                lp2 = (lin - 1) % N2lp + 1; lp3 = (lin - 1) ÷ N2lp + 1
                 q = 0
                 for d3 in 1:w3
-                    m3 = k3 + G3.off0 + d3 - 1; 1 <= m3 <= N3m || continue
+                    l3 = lp3 + G3.off0 + d3 - 1; 1 <= l3 <= N3l || continue
                     for d2 in 1:w2
-                        l2 = k2 + G2.off0 + d2 - 1; 1 <= l2 <= N2l || continue
+                        k2 = lp2 + G2.off0 + d2 - 1; 1 <= k2 <= N2k || continue
                         q += 1
-                        @views A[:, :, q] .= Y[:, m3, d2, k2, :]
-                        @views B[:, :, q] .= X[:, :, l2, d3, k3]
+                        @views A[:, :, q] .= Y[:, l3, d2, lp2, :]
+                        @views B[:, :, q] .= X[:, :, k2, d3, lp3]
                     end
                 end
-                Am = reshape(A, r * N1m, :); Bm = reshape(B, s * N1l, :)
+                Am = reshape(A, r * N1l, :); Bm = reshape(B, s * N1k, :)
                 mul!(view(Wm, :, :, lin), view(Am, :, 1:q), transpose(view(Bm, :, 1:q)))
-                addops!(ctr, r * N1m * s * N1l * q)
+                addops!(ctr, r * N1l * s * N1k * q)
             end
             nothing
         end
@@ -464,35 +478,35 @@ end
 
 """
 In-place, accumulating version of `apply_tensor_kron_v_tenop!` that follows the
-contraction order of eq. (colltermLstep1): kernel (A). Stores the dense N⁴rs intermediate W.
+contraction order of eq:colltermLstep1: kernel (A). Stores the dense N⁴rs intermediate W.
 """
-function apply_tensor_kron_v_lstep1!(output::AbstractArray{Float64,5}, cMu, cNu, T1, T2, T3;
+function apply_tensor_kron_v_lstep1!(output::AbstractArray{Float64,5}, dtilde, dbar, T1, T2, T3;
                                      plan::KronBandedPlan = KronBandedPlan(T1, T2, T3), counter = nothing)
-    Ap = permutedims(cMu, (4, 3, 1, 2)); Bp = permutedims(cNu, (4, 1, 2, 3))
+    Ap = permutedims(dtilde, (4, 3, 1, 2)); Bp = permutedims(dbar, (4, 1, 2, 3))
     X = form_X(Bp, plan.G3, counter)
     Y = form_Y(Ap, plan.G2, counter)
     W = form_W(Y, X, plan, counter)
     addmem!(counter, X); addmem!(counter, Y); addmem!(counter, W)
     X = Y = nothing
-    E1 = band_entries(T1)                 # T1[k1, m1, l1]
-    I1, M1, L1 = E1.idx; V1 = E1.v
-    r, N1m, s, N1l, K2, K3 = size(W)
-    K1 = E1.dims[1]
-    tchunks(K2 * K3, () -> zeros(r, s, K1)) do kk, acc
-        @inbounds for lin in kk
-            k2 = (lin - 1) % K2 + 1; k3 = (lin - 1) ÷ K2 + 1
+    ET1 = band_entries(T1)                 # T1[lp1, l1, k1]
+    LP1, L1, K1 = ET1.idx; V1 = ET1.v
+    r, N1l, s, N1k, N2lp, N3lp = size(W)
+    N1lp = ET1.dims[1]
+    tchunks(N2lp * N3lp, () -> zeros(r, s, N1lp)) do lps, acc
+        @inbounds for lin in lps
+            lp2 = (lin - 1) % N2lp + 1; lp3 = (lin - 1) ÷ N2lp + 1
             fill!(acc, 0.0)
             for e in eachindex(V1)
-                k1 = I1[e]; m1 = M1[e]; l1 = L1[e]; v = V1[e]
-                for j in 1:s
-                    @simd for i in 1:r
-                        acc[i, j, k1] += v * W[i, m1, j, l1, k2, k3]
+                lp1 = LP1[e]; l1 = L1[e]; k1 = K1[e]; v = V1[e]
+                for j1 in 1:s
+                    @simd for i1 in 1:r
+                        acc[i1, j1, lp1] += v * W[i1, l1, j1, k1, lp2, lp3]
                     end
                 end
             end
             addops!(counter, length(V1) * r * s)
-            for j in 1:s, i in 1:r, k1 in 1:K1
-                output[k1, k2, k3, i, j] += acc[i, j, k1]
+            for j1 in 1:s, i1 in 1:r, lp1 in 1:N1lp
+                output[lp1, lp2, lp3, i1, j1] += acc[i1, j1, lp1]
             end
         end
         nothing
@@ -500,120 +514,125 @@ function apply_tensor_kron_v_lstep1!(output::AbstractArray{Float64,5}, cMu, cNu,
     output
 end
 
-function apply_tensor_kron_v_lstep1(cMu, cNu, T1, T2, T3; kwargs...)
-    out = zeros(size(T1, 1), size(T2, 1), size(T3, 1), size(cMu, 4), size(cNu, 4))
-    apply_tensor_kron_v_lstep1!(out, cMu, cNu, T1, T2, T3; kwargs...)
+# As `apply_tensor_kron_v_lstep1!`, but returns a new array of size (N1,N2,N3,r,s)
+function apply_tensor_kron_v_lstep1(dtilde, dbar, T1, T2, T3; kwargs...)
+    out = zeros(size(T1, 1), size(T2, 1), size(T3, 1), size(dtilde, 4), size(dbar, 4))
+    apply_tensor_kron_v_lstep1!(out, dtilde, dbar, T1, T2, T3; kwargs...)
 end
 
 # =====================================================================================
 # Kernel (C): fused local patches
 # =====================================================================================
 
+"""Pre-processed tensors (T1, T2, T3) for kernel (C), stored as dense w×w blocks for each index ℓ' (see `reanchor`)."""
 struct FusedPlan
-    G :: NTuple{3,GroupBandedTensor{Float64,3,3}}   # T_d re-anchored at mode 1: data[a(m), b(l), k]
+    G :: NTuple{3,GroupBandedTensor{Float64,3,3}}   # T_d re-anchored at mode 1: data[a(l), b(k), lp]
 end
 FusedPlan(T1, T2, T3) = FusedPlan(map(T -> reanchor(band_entries(T)), (T1, T2, T3)))
 
-# Calls sink(k1,k2,k3,outk,scratch) for every output point (same contract as final_contract!).
-function fused_contract!(sink, cMu, cNu, fp::FusedPlan, scratch_init)
+# Calls sink(lp1,lp2,lp3,outlp,scratch) for every output point (same contract as final_contract!).
+function fused_contract!(sink, dtilde, dbar, fp::FusedPlan, scratch_init)
     G1, G2, G3 = fp.G
-    om = (G1.off0[2], G2.off0[2], G3.off0[2]); ol = (G1.off0[3], G2.off0[3], G3.off0[3])
-    Wm = (size(G1.data, 1), size(G2.data, 1), size(G3.data, 1))
-    Wl = (size(G1.data, 2), size(G2.data, 2), size(G3.data, 2))
-    K1, K2, K3 = size(G1.data, 3), size(G2.data, 3), size(G3.data, 3)
-    Ap = permutedims(cMu, (4, 1, 2, 3))   # Ap[i, m1, m2, m3]
-    Bp = permutedims(cNu, (4, 1, 2, 3))   # Bp[j, l1, l2, l3]
-    r, N1m, N2m, N3m = size(Ap)
-    s, N1l, N2l, N3l = size(Bp)
+    ol = (G1.off0[2], G2.off0[2], G3.off0[2]); ok = (G1.off0[3], G2.off0[3], G3.off0[3])
+    Wl = (size(G1.data, 1), size(G2.data, 1), size(G3.data, 1))
+    Wk = (size(G1.data, 2), size(G2.data, 2), size(G3.data, 2))
+    N1lp, N2lp, N3lp = size(G1.data, 3), size(G2.data, 3), size(G3.data, 3)
+    Ap = permutedims(dtilde, (4, 1, 2, 3))   # Ap[i1, l1, l2, l3]
+    Bp = permutedims(dbar, (4, 1, 2, 3))   # Bp[j1, k1, k2, k3]
+    r, N1l, N2l, N3l = size(Ap)
+    s, N1k, N2k, N3k = size(Bp)
     g1, g2, g3 = G1.data, G2.data, G3.data
-    init = () -> (zeros(s, N1l, Wl[2], Wm[3]),   # Z3[j, l1, b2, a3]
-                  zeros(s, N1l, Wm[2], Wm[3]),   # Z2[j, l1, a2, a3]
-                  zeros(s, Wm[1], Wm[2], Wm[3]), # Z1[j, a1, a2, a3]
+    init = () -> (zeros(s, N1k, Wk[2], Wl[3]),   # Z3[j1, k1, b2, a3]
+                  zeros(s, N1k, Wl[2], Wl[3]),   # Z2[j1, k1, a2, a3]
+                  zeros(s, Wl[1], Wl[2], Wl[3]), # Z1[j1, a1, a2, a3]
                   zeros(r, s), scratch_init())
-    tchunks(K2 * K3, init) do kk, (Z3, Z2, Z1, outk, scr)
-        @inbounds for lin in kk
-            k2 = (lin - 1) % K2 + 1; k3 = (lin - 1) ÷ K2 + 1
-            # Z3 = G3(k3) applied along l3, on the l2-window of k2, for all l1
+    tchunks(N2lp * N3lp, init) do lps, (Z3, Z2, Z1, outlp, scr)
+        @inbounds for lin in lps
+            lp2 = (lin - 1) % N2lp + 1; lp3 = (lin - 1) ÷ N2lp + 1
+            # Z3 = G3(lp3) applied along k3, on the k2-window of lp2, for all k1
             fill!(Z3, 0.0)
-            for a3 in 1:Wm[3], b3 in 1:Wl[3]
-                g = g3[a3, b3, k3]; iszero(g) && continue
-                l3 = k3 + ol[3] + b3 - 1
-                for b2 in 1:Wl[2]
-                    l2 = k2 + ol[2] + b2 - 1
-                    1 <= l2 <= N2l || continue
-                    for l1 in 1:N1l
-                        @simd for j in 1:s
-                            Z3[j, l1, b2, a3] += g * Bp[j, l1, l2, l3]
+            for a3 in 1:Wl[3], b3 in 1:Wk[3]
+                g = g3[a3, b3, lp3]; iszero(g) && continue
+                k3 = lp3 + ok[3] + b3 - 1
+                for b2 in 1:Wk[2]
+                    k2 = lp2 + ok[2] + b2 - 1
+                    1 <= k2 <= N2k || continue
+                    for k1 in 1:N1k
+                        @simd for j1 in 1:s
+                            Z3[j1, k1, b2, a3] += g * Bp[j1, k1, k2, k3]
                         end
                     end
                 end
             end
-            # Z2 = G2(k2) applied along l2
+            # Z2 = G2(lp2) applied along k2
             fill!(Z2, 0.0)
-            for a3 in 1:Wm[3], a2 in 1:Wm[2], b2 in 1:Wl[2]
-                g = g2[a2, b2, k2]; iszero(g) && continue
-                for l1 in 1:N1l
-                    @simd for j in 1:s
-                        Z2[j, l1, a2, a3] += g * Z3[j, l1, b2, a3]
+            for a3 in 1:Wl[3], a2 in 1:Wl[2], b2 in 1:Wk[2]
+                g = g2[a2, b2, lp2]; iszero(g) && continue
+                for k1 in 1:N1k
+                    @simd for j1 in 1:s
+                        Z2[j1, k1, a2, a3] += g * Z3[j1, k1, b2, a3]
                     end
                 end
             end
-            for k1 in 1:K1
-                # Z1 = G1(k1) applied along l1 (window of k1)
+            for lp1 in 1:N1lp
+                # Z1 = G1(lp1) applied along k1 (window of lp1)
                 fill!(Z1, 0.0)
-                for a3 in 1:Wm[3], a2 in 1:Wm[2], a1 in 1:Wm[1], b1 in 1:Wl[1]
-                    g = g1[a1, b1, k1]; iszero(g) && continue
-                    l1 = k1 + ol[1] + b1 - 1
-                    @simd for j in 1:s
-                        Z1[j, a1, a2, a3] += g * Z2[j, l1, a2, a3]
+                for a3 in 1:Wl[3], a2 in 1:Wl[2], a1 in 1:Wl[1], b1 in 1:Wk[1]
+                    g = g1[a1, b1, lp1]; iszero(g) && continue
+                    k1 = lp1 + ok[1] + b1 - 1
+                    @simd for j1 in 1:s
+                        Z1[j1, a1, a2, a3] += g * Z2[j1, k1, a2, a3]
                     end
                 end
-                # outk[i, j] = Σ_m cMu[m, i] Z1[j, m] over the m-window
-                fill!(outk, 0.0)
-                for a3 in 1:Wm[3]
-                    m3 = k3 + om[3] + a3 - 1; 1 <= m3 <= N3m || continue
-                    for a2 in 1:Wm[2]
-                        m2 = k2 + om[2] + a2 - 1; 1 <= m2 <= N2m || continue
-                        for a1 in 1:Wm[1]
-                            m1 = k1 + om[1] + a1 - 1; 1 <= m1 <= N1m || continue
-                            for j in 1:s
-                                z = Z1[j, a1, a2, a3]
-                                @simd for i in 1:r
-                                    outk[i, j] += Ap[i, m1, m2, m3] * z
+                # outlp[i1, j1] = Σ_l dtilde[l, i1] Z1[j1, l] over the l-window
+                fill!(outlp, 0.0)
+                for a3 in 1:Wl[3]
+                    l3 = lp3 + ol[3] + a3 - 1; 1 <= l3 <= N3l || continue
+                    for a2 in 1:Wl[2]
+                        l2 = lp2 + ol[2] + a2 - 1; 1 <= l2 <= N2l || continue
+                        for a1 in 1:Wl[1]
+                            l1 = lp1 + ol[1] + a1 - 1; 1 <= l1 <= N1l || continue
+                            for j1 in 1:s
+                                z = Z1[j1, a1, a2, a3]
+                                @simd for i1 in 1:r
+                                    outlp[i1, j1] += Ap[i1, l1, l2, l3] * z
                                 end
                             end
                         end
                     end
                 end
-                sink(k1, k2, k3, outk, scr)
+                sink(lp1, lp2, lp3, outlp, scr)
             end
         end
         scr
     end
 end
 
-function apply_tensor_kron_v_fused!(output::AbstractArray{Float64,5}, cMu, cNu, T1, T2, T3;
+"""In-place, accumulating version of `apply_tensor_kron_v_tenop!` with kernel (C)."""
+function apply_tensor_kron_v_fused!(output::AbstractArray{Float64,5}, dtilde, dbar, T1, T2, T3;
                                     plan::FusedPlan = FusedPlan(T1, T2, T3))
-    r, s = size(cMu, 4), size(cNu, 4)
-    fused_contract!(cMu, cNu, plan, () -> nothing) do k1, k2, k3, outk, _
-        @inbounds for j in 1:s, i in 1:r
-            output[k1, k2, k3, i, j] += outk[i, j]
+    r, s = size(dtilde, 4), size(dbar, 4)
+    fused_contract!(dtilde, dbar, plan, () -> nothing) do lp1, lp2, lp3, outlp, _
+        @inbounds for j1 in 1:s, i1 in 1:r
+            output[lp1, lp2, lp3, i1, j1] += outlp[i1, j1]
         end
     end
     output
 end
 
-function apply_tensor_kron_v_fused(cMu, cNu, T1, T2, T3; kwargs...)
-    out = zeros(size(T1, 1), size(T2, 1), size(T3, 1), size(cMu, 4), size(cNu, 4))
-    apply_tensor_kron_v_fused!(out, cMu, cNu, T1, T2, T3; kwargs...)
+# As `apply_tensor_kron_v_fused!`, but returns a new array of size (N1,N2,N3,r,s)
+function apply_tensor_kron_v_fused(dtilde, dbar, T1, T2, T3; kwargs...)
+    out = zeros(size(T1, 1), size(T2, 1), size(T3, 1), size(dtilde, 4), size(dbar, 4))
+    apply_tensor_kron_v_fused!(out, dtilde, dbar, T1, T2, T3; kwargs...)
 end
 
-function apply_tensor_kron_vproj_fused!(output::AbstractArray{Float64,3}, cMu, cNu, T1, T2, T3;
+"""In-place, accumulating version of `apply_tensor_kron_vproj_tenop!` with kernel (C)."""
+function apply_tensor_kron_vproj_fused!(output::AbstractArray{Float64,3}, dtilde, dbar, T1, T2, T3;
                                         plan::FusedPlan = FusedPlan(T1, T2, T3))
-    r, s = size(cMu, 4), size(cNu, 4)
-    accs = fused_contract!(cMu, cNu, plan, () -> zeros(r, r, s)) do k1, k2, k3, outk, acc
-        @inbounds for j in 1:s, i in 1:r, ip in 1:r
-            acc[ip, i, j] += cMu[k1, k2, k3, ip] * outk[i, j]
+    r, s = size(dtilde, 4), size(dbar, 4)
+    accs = fused_contract!(dtilde, dbar, plan, () -> zeros(r, r, s)) do lp1, lp2, lp3, outlp, acc
+        @inbounds for j1 in 1:s, i1 in 1:r, ip1 in 1:r
+            acc[ip1, i1, j1] += dtilde[lp1, lp2, lp3, ip1] * outlp[i1, j1]
         end
     end
     for acc in accs
@@ -622,9 +641,10 @@ function apply_tensor_kron_vproj_fused!(output::AbstractArray{Float64,3}, cMu, c
     output
 end
 
-function apply_tensor_kron_vproj_fused(cMu, cNu, T1, T2, T3; kwargs...)
-    r, s = size(cMu, 4), size(cNu, 4)
-    apply_tensor_kron_vproj_fused!(zeros(r, r, s), cMu, cNu, T1, T2, T3; kwargs...)
+# As `apply_tensor_kron_vproj_fused!`, but returns a new array of size (r,r,s)
+function apply_tensor_kron_vproj_fused(dtilde, dbar, T1, T2, T3; kwargs...)
+    r, s = size(dtilde, 4), size(dbar, 4)
+    apply_tensor_kron_vproj_fused!(zeros(r, r, s), dtilde, dbar, T1, T2, T3; kwargs...)
 end
 
 end # module

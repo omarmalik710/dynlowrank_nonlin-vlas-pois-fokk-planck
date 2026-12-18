@@ -8,6 +8,7 @@ module InitializeTests
     using ..Structs
     using ..Initialize
 
+    # Tests the sizes and lengths of the periodic grids in x (1D and 3D)
     runtests_periodicdomain() = @testset verbose = true "INITIALIZE PERIODIC DOMAIN (FOURIER BASIS)" begin
         # Test the base function _init_domain_period();
         # init_domain_period() calls this function
@@ -68,6 +69,7 @@ module InitializeTests
         end
     end
 
+    # Tests the knots, the B-spline bases and the grids in v (1D and 3D)
     runtests_nonperiodicdomain() = @testset verbose = true "INITIALIZE NON-PERIODIC DOMAIN (B-SPLINES BASIS)" begin
         # Test the base function init_bsplines_knots();
         # init_bsplines() calls this function

@@ -1,3 +1,5 @@
+# Linear advection with constant coefficients in three dimensions of x and v: compares the numerical solution of the fixed-rank BUG integrator
+# with the exact solution, which is the shifted initial value. Change advection_x and advection_v for advection in x or v only
 using PyPlot
 using BSplineKit
 using LinearAlgebra
@@ -25,6 +27,7 @@ include("./../integrators.jl")
 include("./../inhomodirichlet.jl")
 include("./../twoparticle3D.jl")
 
+# Nt time steps of size dt, starting from f; rhs_step performs a single step with the time integrator timeInteg
 function run_simulation(f::Structs.fSVD,rhs_step::Function,Nt::Int64,dt::Float64,timeInteg::Function)
 
     for nt = 0:Nt-1
@@ -41,12 +44,12 @@ numThreads = 4
 BLAS.set_num_threads(numThreads)
 FFTW.set_num_threads(numThreads)
 
-cg_tol = 1e-8
+tol_CG = 1e-8
 cg_maxiters = 200
-apply_sylvester_nobconds = mySplines.apply_poisson1_tenop_nobconds
+apply_poisson = mySplines.apply_poisson1_tenop_nobconds
 timeInteg = Integrators.rungekutta
 
-m = 1.0; kap = -1; a = 0.5; alpha = 0.01
+m = 1.0; kappa = -1; a = 0.5; alpha = 0.01
 x_min = 0.0; x_max = 2*pi/a
 y_min = 0.0; y_max = 2*pi/a
 z_min = 0.0; z_max = 2*pi/a
@@ -91,6 +94,7 @@ advection_x = ("ones","ones","ones")
 #funcy(y::Vector{Float64}) = ones(size(y))
 #funcz(z::Vector{Float64}) = ones(size(z))
 #funcxx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = reshape(kron(funcz(z), kron(funcy(y), funcx(x))), (length(x),length(y),length(z)))
+# Initial value f(x,v) = funcxx(x)*funcv(v)
 funcxx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alpha,alpha,alpha,a,a,a)
 sv = zeros(length(advection_x))
 for i = eachindex(advection_x)
@@ -166,19 +170,20 @@ BoundaryTensorsPsi = InhomoDirichlet.BoundaryTensors3D_Rosbluth_Symm(zeros(Nvx,N
 EvaluationMatrices_v = mySplines.compute_evaluation_matrices(vx_eval,vy_eval,vz_eval,BSplines_v)
 GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
 GalerkinTensors_v = mySplines.compute_galerkin_tensors(BSplines_v)
-ConjGradParams_XVupdate = mySplines.initialize_cg_parameters((Nvx-2,Nvy-2,Nvz-2),r,apply_sylvester_nobconds,apply_sylvester_nobconds,cg_tol,cg_maxiters)
-ConjGradParams_Supdate = mySplines.initialize_cg_parameters((Nvx-2,Nvy-2,Nvz-2),r,apply_sylvester_nobconds,apply_sylvester_nobconds,cg_tol,cg_maxiters)
+ConjGradParams_XVupdate = mySplines.initialize_cg_parameters((Nvx-2,Nvy-2,Nvz-2),r,apply_poisson,apply_poisson,tol_CG,cg_maxiters)
+ConjGradParams_Supdate = mySplines.initialize_cg_parameters((Nvx-2,Nvy-2,Nvz-2),r,apply_poisson,apply_poisson,tol_CG,cg_maxiters)
 Bvx = EvaluationMatrices_v.Bcomp1; Bvy = EvaluationMatrices_v.Bcomp2; Bvz = EvaluationMatrices_v.Bcomp3
         
 (X,Vcoefs,phicoefs,psicoefs,S) = Initialize.compute_fInit_svd(xdomain,vdomain,r,funcxx,funcv,bsplines3,quadpoints3,quadweights3,GalerkinMatrices_v)
-f_init_svd = Structs.fSVD3D(S,X,Vcoefs,phicoefs,psicoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nvy,Nvz,NvDom,kap,m)
+f_init_svd = Structs.fSVD3D(S,X,Vcoefs,phicoefs,psicoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nvy,Nvz,NvDom,kappa,m)
 
 #advections = ["zeros","ones"]
 #@assert length(dts) == length(advections)
 #@testset verbose = true "dt = $(dts[n]), advection = $(advections[n])" for n = eachindex(dts)
     SplinesDLRintegs_v = mySplines.compute_dynlowrank_integrals(BSplines_v;advection=advection_x)
     knudsInv = 0.0
-    function updatefMu_step_fixedrank(f_in::Structs.fSVD3D,timeInteg_in::Function,dt_in::Float64)
+    # Single time step with the settings from above, without changing f_in
+    function update_f_step_fixedrank(f_in::Structs.fSVD3D,timeInteg_in::Function,dt_in::Float64)
         f_out = deepcopy(f_in)
         TwoParticle.updatef_BUG_fixedrank!(f_out,f_in,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_XVupdate,ConjGradParams_Supdate,timeInteg_in,dt_in,knudsInv;advection_v=advection_v)
         return f_out
@@ -198,12 +203,12 @@ f_init_svd = Structs.fSVD3D(S,X,Vcoefs,phicoefs,psicoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nv
     fvx_init = trapz((:,vy_eval,vz_eval),fv_init)
     fvy_init = trapz((vx_eval,:,vz_eval),fv_init)
     fvz_init = trapz((vx_eval,vy_eval,:),fv_init)
-    fv_fin_true = funcv(vx_eval.-(kap/m)*sx[1]*t,vy_eval.-(kap/m)*sx[2]*t,vz_eval.-(kap/m)*sx[3]*t)
+    fv_fin_true = funcv(vx_eval.-(kappa/m)*sx[1]*t,vy_eval.-(kappa/m)*sx[2]*t,vz_eval.-(kappa/m)*sx[3]*t)
     fvx_fin_true = trapz((:,vy_eval,vz_eval),fv_fin_true)
     fvy_fin_true = trapz((vx_eval,:,vz_eval),fv_fin_true)
     fvz_fin_true = trapz((vx_eval,vy_eval,:),fv_fin_true)
 
-    f_fin = run_simulation(f_init_svd,updatefMu_step_fixedrank,Nt,dt,timeInteg)
+    f_fin = run_simulation(f_init_svd,update_f_step_fixedrank,Nt,dt,timeInteg)
     X_fin = f_fin.X
     Vcoefs_fin = f_fin.Vcoefs
     S_fin = f_fin.S

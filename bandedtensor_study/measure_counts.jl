@@ -42,7 +42,7 @@ open(OUT, "a") do io
         s = r
         C = Dict(k => (ops, mem) for (k, ops, mem) in counts(N, order, r, s))
         io_bytes = 8 * (N^3 * r * s + N^3 * (r + s))                  # output + coefficients
-        S = nothing; T = nothing; cMu = nothing; cNu = nothing
+        S = nothing; T = nothing; dtilde = nothing; dbar = nothing
         for k in KS
             (sw, k, string(N), string(order), string(r)) in done && continue
             ops_c, mem_c = C[k]
@@ -55,17 +55,17 @@ open(OUT, "a") do io
             end
             if T === nothing   # set up once per case, only if some kernel runs
                 S = galerkin_set(basis_with_N(N, order)); T = (S.T100, S.T010, S.T000)
-                Random.seed!(0); cMu = rand(N, N, N, r); cNu = rand(N, N, N, s)
+                Random.seed!(0); dtilde = rand(N, N, N, r); dbar = rand(N, N, N, s)
             end
             out = zeros(N, N, N, r, s); ctr = OpCounter()
             t = @elapsed begin
                 if k == "B"
-                    apply_tensor_kron_v_banded!(out, cMu, cNu, T...; counter = ctr)
+                    apply_tensor_kron_v_banded!(out, dtilde, dbar, T...; counter = ctr)
                 elseif k == "A"
-                    apply_tensor_kron_v_lstep1!(out, cMu, cNu, T...; counter = ctr)
+                    apply_tensor_kron_v_lstep1!(out, dtilde, dbar, T...; counter = ctr)
                 else
                     D = collect.(T)
-                    (k == "Bgen" ? lstep2_general! : lstep1_general!)(out, cMu, cNu, D...; counter = ctr)
+                    (k == "Bgen" ? lstep2_general! : lstep1_general!)(out, dtilde, dbar, D...; counter = ctr)
                 end
             end
             m, e = ctr.madds[], ctr.entries[]

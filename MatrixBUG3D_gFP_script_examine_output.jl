@@ -1,3 +1,5 @@
+# Loads the results of one run of MatrixBUG3D_gFP_script.jl for inspection in the REPL. The parameters below must match that run. Evaluates the
+# saved averages of f over x (f_vproj_timestamps) and the projections of f onto (x,v_x,v_y) (f_xvproj_timestamps) on a grid in v
 using OpenSSL_jll
 using PyPlot
 using BSplineKit
@@ -25,28 +27,30 @@ include("./integrators.jl")
 include("./inhomodirichlet.jl")
 include("./twoparticle3D.jl")
 
-function compute_vprojection(fMu::Structs.fSVD3D,xdomain::Structs.xDomain3D)
-    XMu = fMu.X; VMucoefs = fMu.Vcoefs; SMu = fMu.S; phiMucoefs = fMu.phicoefs; psiMucoefs = fMu.psicoefs
+# B-spline coefficients of the averages over x of f, φ and ψ, as HelperFuncs.compute_vprojection
+function compute_vprojection(f::Structs.fSVD3D,xdomain::Structs.xDomain3D)
+    X = f.X; Vcoefs = f.Vcoefs; S = f.S; phicoefs = f.phicoefs; psicoefs = f.psicoefs
     dx = xdomain.dcomp1; dy = xdomain.dcomp2; dz = xdomain.dcomp3
     Lx = xdomain.Lcomp1; Ly = xdomain.Lcomp2; Lz = xdomain.Lcomp3
 
     TensorOperations.@tensor begin
-        fMu_vprojcoefs[n1,n2,n3] := (dropdims(sum(XMu,dims=(1,2,3))*(dx*dy*dz)/(Lx*Ly*Lz))[i1] * SMu[i1,i2]) * VMucoefs[n1,n2,n3,i2]
-        phiMu_vprojcoefs[n1,n2,n3] := (dropdims(sum(XMu,dims=(1,2,3))*(dx*dy*dz)/(Lx*Ly*Lz))[i1] * SMu[i1,i2]) * phiMucoefs[n1,n2,n3,i2]
-        psiMu_vprojcoefs[n1,n2,n3] := (dropdims(sum(XMu,dims=(1,2,3))*(dx*dy*dz)/(Lx*Ly*Lz))[i1] * SMu[i1,i2]) * psiMucoefs[n1,n2,n3,i2]
+        f_vprojcoefs[l1,l2,l3] := (dropdims(sum(X,dims=(1,2,3))*(dx*dy*dz)/(Lx*Ly*Lz))[i1] * S[i1,i2]) * Vcoefs[l1,l2,l3,i2]
+        phi_vprojcoefs[l1,l2,l3] := (dropdims(sum(X,dims=(1,2,3))*(dx*dy*dz)/(Lx*Ly*Lz))[i1] * S[i1,i2]) * phicoefs[l1,l2,l3,i2]
+        psi_vprojcoefs[l1,l2,l3] := (dropdims(sum(X,dims=(1,2,3))*(dx*dy*dz)/(Lx*Ly*Lz))[i1] * S[i1,i2]) * psicoefs[l1,l2,l3,i2]
     end
-    return (fMu_vprojcoefs,phiMu_vprojcoefs,psiMu_vprojcoefs)
+    return (f_vprojcoefs,phi_vprojcoefs,psi_vprojcoefs)
 end
 
-function compute_xvprojection(fMu::Structs.fSVD3D,xdomain::Structs.xDomain3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D)
-    XMu = fMu.X; VMucoefs = fMu.Vcoefs; SMu = fMu.S
+# Projection of f onto (x,v_x,v_y): average over y and z, integral over v_z, as HelperFuncs.compute_xvprojection
+function compute_xvprojection(f::Structs.fSVD3D,xdomain::Structs.xDomain3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D)
+    X = f.X; Vcoefs = f.Vcoefs; S = f.S
     dy = xdomain.dcomp2; dz = xdomain.dcomp3
     Ly = xdomain.Lcomp2; Lz = xdomain.Lcomp3
-    b0vz = SplinesDLRintegs_v.b0comp3
+    intBvz = SplinesDLRintegs_v.intBcomp3
 
-    TensorOperations.@tensor fMu_xvprojcoefs[m1,n1,n2,n3] := (dropdims(sum(XMu,dims=(2,3))*(dy*dz)/(Ly*Lz))[m1,i1] * SMu[i1,i2]) * (VMucoefs[n1,n2,l3,i2] * b0vz[n3,l3])
-    fMu_xvprojcoefs = dropdims(fMu_xvprojcoefs)
-    return fMu_xvprojcoefs
+    TensorOperations.@tensor f_xvprojcoefs[m1,l1,l2,q3] := (dropdims(sum(X,dims=(2,3))*(dy*dz)/(Ly*Lz))[m1,i1] * S[i1,i2]) * (Vcoefs[l1,l2,l3,i2] * intBvz[q3,l3])
+    f_xvprojcoefs = dropdims(f_xvprojcoefs)
+    return f_xvprojcoefs
 end
 
 v_max = 8.0; v_min = -v_max
@@ -62,79 +66,84 @@ Nz = 32
 Nvx_knots = 19
 Nvy_knots = 19
 Nvz_knots = 19
-splineorder = 3
+splineorder = 3 # order k of the B-splines
 splineorder_vx = splineorder
 splineorder_vy = splineorder
 splineorder_vz = splineorder
-rMu = 2
-cg_tol = 1e-5
+r = 2
+tol_CG = 1e-5
 knudsInv = 0.0 # 4π/Kn, as in MatrixBUG3D_gFP_script.jl (must match the run to be examined)
 
 ### Test cases ###
-# 0: relaxation of a sum of two gaussians to equilibrium (Experiment 1)
-# 1: linear Landau damping (Experiment 2)
-# 2: two-stream instability in v_x and v_y (Experiment 3)
+# 0: relaxation of a sum of two gaussians to equilibrium (Experiment 1, eq:initialvalue_experiment1)
+# 1: linear Landau damping (Experiment 2, eq:initialvalue_linearlandau)
+# 2: two-stream instability in v_x and v_y (Experiment 3, eq:initialvalue_two-stream)
+# Parameters of the initial value: wave number a = b = c, amplitudes alpha, beta, gamma in x, y, z, velocity v_0 = (v0x,v0y,v0z),
+# particle mass m and charge kappa (m = 1 and κ = -1 in the paper)
 testcase = 0
 if testcase == 0
     testname = "equilibrium"
-    truncsvd_tol = 1e-6
+    tol_rank = 1e-6
     time_final = 250
     dt_approx = 0.02
     Nt = Int64(ceil(time_final/dt_approx))
     dt = time_final/Nt
 
-    mMu = 2.0; kapMu = -1; aMu = 0.5; bMu = aMu; cMu = aMu; alphaMu = 0.00; betaMu = alphaMu; gammaMu = alphaMu;
+    m = 2.0; kappa = -1; a = 0.5; b = a; c = a; alpha = 0.00; beta = alpha; gamma = alpha;
 
-    x_min = 0.0; x_max = 2*pi/aMu
-    y_min = 0.0; y_max = 2*pi/bMu
-    z_min = 0.0; z_max = 2*pi/cMu
+    x_min = 0.0; x_max = 2*pi/a
+    y_min = 0.0; y_max = 2*pi/b
+    z_min = 0.0; z_max = 2*pi/c
 
     xdomain = Initialize.init_domain_period(x_min,x_max,Nx,y_min,y_max,Ny,z_min,z_max,Nz)
 
-    u0 = 1.25
-    u1x = u0; u1y = u0; u1z = u0
-    u2x = -u1x; u2y = -u1y; u2z = -u1z
+    v0 = 1.25
+    v0x = v0; v0y = v0; v0z = v0
+    v0x_neg = -v0x; v0y_neg = -v0y; v0z_neg = -v0z
+    # Factors of the initial value f_0(x,v) = funcx(x) funcv(v)
     funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = reshape(kron( ones(size(z)), kron( ones(size(y)),ones(size(x))) ), (Nx,Ny,Nz))
-    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = 0.5*(Initialize.compute_fv1(vx.-u1x,vy.-u1y,vz.-u1z,mMu) .+ Initialize.compute_fv1(vx.-u2x,vy.-u2y,vz.-u2z,mMu))
+    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = 0.5*(Initialize.compute_fv1(vx.-v0x,vy.-v0y,vz.-v0z,m) .+ Initialize.compute_fv1(vx.-v0x_neg,vy.-v0y_neg,vz.-v0z_neg,m))
 
 elseif testcase == 1
     testname = "linear-landau-damping3D"
-    truncsvd_tol = 1e-5
+    tol_rank = 1e-5
     time_final = 10
     dt_approx = 0.005
     Nt = Int64(ceil(time_final/dt_approx))
     dt = time_final/Nt
 
-    mMu = 1.0; kapMu = -1; aMu = 1.0; bMu = aMu; cMu = aMu; alphaMu = 0.01; betaMu = alphaMu; gammaMu = alphaMu;
+    m = 1.0; kappa = -1; a = 1.0; b = a; c = a; alpha = 0.01; beta = alpha; gamma = alpha;
 
-    x_min = 0.0; x_max = 2*pi/aMu
-    y_min = 0.0; y_max = 2*pi/bMu
-    z_min = 0.0; z_max = 2*pi/cMu
+    x_min = 0.0; x_max = 2*pi/a
+    y_min = 0.0; y_max = 2*pi/b
+    z_min = 0.0; z_max = 2*pi/c
 
     xdomain = Initialize.init_domain_period(x_min,x_max,Nx,y_min,y_max,Ny,z_min,z_max,Nz)
 
-    funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alphaMu,betaMu,gammaMu,aMu,bMu,cMu)
-    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv1(vx,vy,vz,mMu)
+    # Factors of the initial value f_0(x,v) = funcx(x) funcv(v)
+    funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alpha,beta,gamma,a,b,c)
+    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv1(vx,vy,vz,m)
 
 elseif testcase == 2
     testname = "two-stream-instability_einkemmer2D"
-    truncsvd_tol = 1e-5
+    tol_rank = 1e-5
     time_final = 40
     dt_approx = 0.01
     Nt = Int64(ceil(time_final/dt_approx))
     dt = time_final/Nt
 
-    mMu = 1.0; kapMu = -1; aMu = 0.2; bMu = aMu; cMu = aMu; alphaMu = 0.001; betaMu = alphaMu; gammaMu = 0.0;
+    m = 1.0; kappa = -1; a = 0.2; b = a; c = a; alpha = 0.001; beta = alpha; gamma = 0.0;
 
-    x_min = 0.0; x_max = 2*pi/aMu
-    y_min = 0.0; y_max = 2*pi/bMu
-    z_min = 0.0; z_max = 2*pi/cMu
+    x_min = 0.0; x_max = 2*pi/a
+    y_min = 0.0; y_max = 2*pi/b
+    z_min = 0.0; z_max = 2*pi/c
 
     xdomain = Initialize.init_domain_period(x_min,x_max,Nx,y_min,y_max,Ny,z_min,z_max,Nz)
 
-    ux = 2.4; uy = ux; uz = 0.0
-    funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alphaMu,betaMu,gammaMu,aMu,bMu,cMu)
-    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv3(vx,vy,vz,ux,uy,uz,mMu)
+    v0x = 2.4; v0y = v0x; v0z = 0.0
+    # Factors of the initial value f_0(x,v) = funcx(x) funcv(v)
+    funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alpha,beta,gamma,a,b,c)
+    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv3(vx,vy,vz,v0x,v0y,v0z,m)
 
 else
     println("Please choose a test case from 0 to 2. Current value = $(testcase)") 
@@ -206,25 +215,25 @@ Bvy = EvaluationMatrices_v.Bcomp2
 Bvz = EvaluationMatrices_v.Bcomp3
 
 SplinesDLRintegs_v = mySplines.compute_dynlowrank_integrals(BSplines_v)
-b0vx = SplinesDLRintegs_v.b0comp1
-b0vy = SplinesDLRintegs_v.b0comp2
-b0vz = SplinesDLRintegs_v.b0comp3
+intBvx = SplinesDLRintegs_v.intBcomp1
+intBvy = SplinesDLRintegs_v.intBcomp2
+intBvz = SplinesDLRintegs_v.intBcomp3
 
 GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
 
 # Directory of the data saved by MatrixBUG3D_gFP_script.jl; adapt the name to the run to be examined
-# (fixed-rank runs: "rank$(rMu)" instead of "adaptrank")
+# (fixed-rank runs: "rank$(r)" instead of "adaptrank")
 saveddata_path = get(ENV,"SAVEDDATA_DIR",joinpath(@__DIR__,"saveddata"))
-loadpath = "$(saveddata_path)/$(testname)_rosbluth_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(truncsvd_tol)_tolcg$(cg_tol)"
+loadpath = "$(saveddata_path)/$(testname)_rosbluth_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(tol_rank)_tolcg$(tol_CG)"
 isdir(loadpath) || error("No saved data in $(loadpath). The parameters and the test case above must match the run to be examined")
 timestamps_pathtext = "timestamps"
-energy_fMu_pathtext = "energy_fMu"
-energy_fMu_Esq_pathtext = "energy_fMu_Esq"
-fMu_checkpoint_pathtext = "fMu_checkpoint"
-fMu_vprojcoefs_timestamps_pathtext = "fMu_vprojcoefs_timestamps"
-fMu_xvprojcoefs_timestamps_pathtext = "fMu_xvprojcoefs_timestamps"
-phiMu_vprojcoefs_timestamps_pathtext = "PhiMu_vProjCoefs_timestamps"
-psiMu_vprojcoefs_timestamps_pathtext = "PsiMu_vProjCoefs_timestamps"
+energy_pathtext = "energy_fMu"
+energy_Esq_pathtext = "energy_fMu_Esq"
+f_checkpoint_pathtext = "fMu_checkpoint"
+f_vprojcoefs_timestamps_pathtext = "fMu_vprojcoefs_timestamps"
+f_xvprojcoefs_timestamps_pathtext = "fMu_xvprojcoefs_timestamps"
+phi_vprojcoefs_timestamps_pathtext = "PhiMu_vProjCoefs_timestamps"
+psi_vprojcoefs_timestamps_pathtext = "PsiMu_vProjCoefs_timestamps"
 L2errors_pathtext = "L2errors"
 masses_pathtext = "masses"
 ranks_pathtext = "ranks"
@@ -233,43 +242,44 @@ Nstart_pathtext = "Nstart"
 Nend_pathtext = "Nend"
 Ncheckpoint_pathtext = "Ncheckpoint"
 
+# Load whatever has been saved; a quantity without a file stays undefined
 try
     global timestamps = load("$(loadpath)/$(timestamps_pathtext).jld")["data"]
 catch
 end
 
 try
-    global fMu = load("$(loadpath)/$(fMu_checkpoint_pathtext).jld")["data"]
+    global f = load("$(loadpath)/$(f_checkpoint_pathtext).jld")["data"]
 catch
 end
 
 try
-    global fMu_vprojcoefs_timestamps = load("$(loadpath)/$(fMu_vprojcoefs_timestamps_pathtext).jld")["data"]
+    global f_vprojcoefs_timestamps = load("$(loadpath)/$(f_vprojcoefs_timestamps_pathtext).jld")["data"]
 catch
 end
 
 try
-    global fMu_xvprojcoefs_timestamps = load("$(loadpath)/$(fMu_xvprojcoefs_timestamps_pathtext).jld")["data"]
+    global f_xvprojcoefs_timestamps = load("$(loadpath)/$(f_xvprojcoefs_timestamps_pathtext).jld")["data"]
 catch
 end
 
 try
-    global phiMu_vprojcoefs_timestamps = load("$(loadpath)/$(phiMu_vprojcoefs_timestamps_pathtext).jld")["data"]
+    global phi_vprojcoefs_timestamps = load("$(loadpath)/$(phi_vprojcoefs_timestamps_pathtext).jld")["data"]
 catch
 end
 
 try
-    global psiMu_vprojcoefs_timestamps = load("$(loadpath)/$(psiMu_vprojcoefs_timestamps_pathtext).jld")["data"]
+    global psi_vprojcoefs_timestamps = load("$(loadpath)/$(psi_vprojcoefs_timestamps_pathtext).jld")["data"]
 catch
 end
 
 try
-    global energy_fMu = load("$(loadpath)/$(energy_fMu_pathtext).jld")["data"]
+    global energy = load("$(loadpath)/$(energy_pathtext).jld")["data"]
 catch
 end
 
 try
-    global energy_fMu_Esq = load("$(loadpath)/$(energy_fMu_Esq_pathtext).jld")["data"]
+    global energy_Esq = load("$(loadpath)/$(energy_Esq_pathtext).jld")["data"]
 catch
 end
 
@@ -308,5 +318,6 @@ try
 catch
 end
 
-TensorOperations.@tensor fMu_vproj_timestamps[n1,n2,n3,t] := fMu_vprojcoefs_timestamps[k1,k2,k3,t] * Bvx[n1,k1] * Bvy[n2,k2] * Bvz[n3,k3]
-TensorOperations.@tensor fMu_xvproj_timestamps[m1,n1,n2,t] := fMu_xvprojcoefs_timestamps[m1,k1,k2,t] * Bvx[n1,k1] * Bvy[n2,k2]
+# Values at the points vx_eval, vy_eval, vz_eval at all saved time steps
+TensorOperations.@tensor f_vproj_timestamps[n1,n2,n3,t] := f_vprojcoefs_timestamps[l1,l2,l3,t] * Bvx[n1,l1] * Bvy[n2,l2] * Bvz[n3,l3]
+TensorOperations.@tensor f_xvproj_timestamps[m1,n1,n2,t] := f_xvprojcoefs_timestamps[m1,l1,l2,t] * Bvx[n1,l1] * Bvy[n2,l2]

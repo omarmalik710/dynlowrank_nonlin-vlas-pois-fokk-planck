@@ -12,6 +12,7 @@ module BSplinesTests
     include("./test_bsplines1D.jl")
     include("./test_bsplines3D.jl")
 
+    # All tests of the B-spline basis, in 1D and 3D
     function runtests_bsplines()
         runtests_bsplines1D()
         runtests_bsplines3D()

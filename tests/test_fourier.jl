@@ -9,6 +9,7 @@ module FourierTests
     include("./test_fourier1D.jl")
     include("./test_fourier3D.jl")
 
+    # All tests of the Fourier basis, in 1D and 3D
     function runtests_fourier()
         runtests_fourier1D()
         runtests_fourier3D()

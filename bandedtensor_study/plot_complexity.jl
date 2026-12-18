@@ -1,4 +1,4 @@
-# Figure bsplines-vs-general_complexity: complexity of (A) = eq. (colltermLstep1) and (B) = eq. (colltermLstep2), each for
+# Figure bsplines-vs-general_complexity: complexity of (A) = eq:colltermLstep1 and (B) = eq:colltermLstep2, each for
 # B-splines (banded T) and for a general basis (dense T). Only values measured with the instrumented kernels
 # (measure_counts.jl) are plotted.
 # Columns: floating point operations (2 per multiply-add), storage of the intermediates. Rows: N, r, k sweeps.
@@ -43,6 +43,7 @@ for f in FILES
     L = readlines(f); h = split(L[1], ",")
     append!(rows, [Dict(zip(h, split(l, ","))) for l in L[2:end] if !isempty(l)])
 end
+# Number in column c of the row r
 num(r, c) = parse(Float64, r[c])
 for m in rows   # the measurement must agree exactly with the closed-form counts of counts.jl
     (m["madds"] == m["madds_counted"] && m["storage_bytes"] == m["storage_counted"]) ||

@@ -12,11 +12,13 @@ using ..Coefficients
 using ..TwoParticle
 using ..Integrators
 
+# Tests of the low-rank representation and the BUG integrator for one dimension in x and v: initial value, orthonormality of X and V,
+# electric field E, coefficients of the K-, L- and S-steps for constant advection, and single time steps
 runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D1D] TESTS FOR DYNLOWRANK WITH FOURIER AND B-SPLINES BASES" begin
 
     @testset "Initial value" begin
 
-        m = 1.0; kap = -1; a = 0.5; alpha = 0.01
+        m = 1.0; kappa = -1; a = 0.5; alpha = 0.01
         x_min = 0.0; x_max = 2*pi/a
         v_min = -6.0; v_max = 6.0
         v_min = v_min/sqrt(m); v_max = v_max/sqrt(m)
@@ -27,6 +29,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         splineorder_v = 4
         r = 10
 
+        # Initial value f(x,v) = funcx(x)*funcv(v)
         funcx(x_in::Float64) = Initialize.compute_fx(x_in,alpha,a)
         funcv(v_in::Float64) = Initialize.compute_fv1(v_in,m)
 
@@ -57,7 +60,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         fvInit_true = dropdims(sum(fInit_true;dims=1)*dx)/Lx
 
         (X,Vcoefs,S) = Initialize.compute_fInit_svd(x,v,r,funcx,funcv,BSplines_v,GalerkinMatrices_v)
-        fInit_svd = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kap,m)
+        fInit_svd = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kappa,m)
         V = Bv*Vcoefs
         fInit = X*S*V'
         fxInit1 = Coefficients.compute_rho(fInit_svd,SplinesDLRintegs_v)
@@ -80,7 +83,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
 
     @testset "Orthonormality" begin
 
-        m = 1.0; kap = -1; a = 0.5; alpha = 0.01
+        m = 1.0; kappa = -1; a = 0.5; alpha = 0.01
         x_min = 0.0; x_max = 2*pi/a
         v_min = -6.0; v_max = 6.0
         v_min = v_min/sqrt(m); v_max = v_max/sqrt(m)
@@ -91,6 +94,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         splineorder_v = 4
         r = 10
 
+        # Initial value f(x,v) = funcx(x)*funcv(v)
         funcx(x_in::Float64) = Initialize.compute_fx(x_in,alpha,a)
         funcv(v_in::Float64) = Initialize.compute_fv1(v_in,m)
                 
@@ -117,7 +121,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         Bv = EvaluationMatrices_v.B
                 
         (X,Vcoefs,S) = Initialize.compute_fInit_svd(x,v,r,funcx,funcv,BSplines_v,GalerkinMatrices_v)
-        fInit_svd = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kap,m)
+        fInit_svd = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kappa,m)
         S = fInit_svd.S
         X = fInit_svd.X
         Vcoefs = fInit_svd.Vcoefs
@@ -130,7 +134,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         @test error_XTX <= tolerance
         #println("error_XTX = ",error_XTX)
 
-        VTV1 = InnerProducts.compute_c0(Vcoefs,Vcoefs,GalerkinMatrices_v)
+        VTV1 = InnerProducts.compute_e0(Vcoefs,Vcoefs,GalerkinMatrices_v)
         error_VTV1 = norm(Ir.-VTV1)/norm(Ir)
         @test error_VTV1 <= tolerance
         #println("error_VTV1 = ",error_VTV1)
@@ -149,24 +153,26 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
 
     @testset "Poisson and advection in x" begin
 
-        function compute_f0true(x::Vector{Float64},alpha::Float64,a::Float64,)
-            f0 = -(alpha/a)*sin.(a*x)
-            return f0
+        # Exact electric field E for the density 1 + alpha*cos(a*x)
+        function compute_Etrue(x::Vector{Float64},alpha::Float64,a::Float64,)
+            E = -(alpha/a)*sin.(a*x)
+            return E
         end
         
-        mMu = 1.0; kapMu = -1; alphaMu = 0.01
+        m = 1.0; kappa = -1; alpha = 0.01
         a = 0.5
         x_min = 0.0; x_max = 2*pi/a
         v_min = -6.0; v_max = 6.0
-        vMu_min = v_min/sqrt(mMu); vMu_max = v_max/sqrt(mMu)
+        v_min = v_min/sqrt(m); v_max = v_max/sqrt(m)
         
         Nx = 256
-        NvMu_knots = 256
-        splineorder_vMu = 4
-        rMu = 10
+        Nv_knots = 256
+        splineorder_v = 4
+        r = 10
 
-        funcx(x_in::Float64) = Initialize.compute_fx(x_in,alphaMu,a)
-        funcvMu(v_in::Float64) = Initialize.compute_fv1(v_in,mMu)
+        # Initial value f(x,v) = funcx(x)*funcv(v)
+        funcx(x_in::Float64) = Initialize.compute_fx(x_in,alpha,a)
+        funcv(v_in::Float64) = Initialize.compute_fv1(v_in,m)
         
         xdomain = Initialize.init_domain_period(x_min,x_max,Nx)
         (FourierCoefsGradient_x,FourierCoefsHessian_x,FourierCoefsPoisson_x) = Fourier.init_fouriercoefs(xdomain)
@@ -174,54 +180,56 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         Nx = xdomain.N
         dx = xdomain.dx
         Lx = xdomain.L
-        f0_true = compute_f0true(x,alphaMu,a)
+        E_true = compute_Etrue(x,alpha,a)
         
-        # Initialize vMu B-splines and domain
+        # Initialize v B-splines and domain
         boundconds = Nothing()
-        BSplines_vMu = Initialize.init_bsplines(vMu_min,vMu_max,NvMu_knots,splineorder_vMu,boundconds)
-        vMudomain = Initialize.init_domain_nonperiod(vMu_min,vMu_max,BSplines_vMu)
-        vMu = vMudomain.v
-        NvMu = vMudomain.N
+        BSplines_v = Initialize.init_bsplines(v_min,v_max,Nv_knots,splineorder_v,boundconds)
+        vdomain = Initialize.init_domain_nonperiod(v_min,v_max,BSplines_v)
+        v = vdomain.v
+        Nv = vdomain.N
         
-        GalerkinMatrices_vMu = mySplines.compute_galerkin_matrices(BSplines_vMu)
-        SplinesDLRintegs_vMu = mySplines.compute_dynlowrank_integrals(BSplines_vMu;advection="off")
-        (XMu,VMucoefs,SMu) = Initialize.compute_fInit_svd(x,vMu,rMu,funcx,funcvMu,BSplines_vMu,GalerkinMatrices_vMu)
-        fMu = Structs.fSVD1D(SMu,XMu,VMucoefs,rMu,Nx,NvMu,kapMu,mMu)
+        GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
+        SplinesDLRintegs_v = mySplines.compute_dynlowrank_integrals(BSplines_v;advection="off")
+        (X,Vcoefs,S) = Initialize.compute_fInit_svd(x,v,r,funcx,funcv,BSplines_v,GalerkinMatrices_v)
+        f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kappa,m)
 
         advections = ["off","ones","zeros"]
-        f0s_true = [f0_true;;;ones(Nx,1);;;zeros(Nx,1)]
+        Es_true = [E_true;;;ones(Nx,1);;;zeros(Nx,1)]
         @testset "advection = $(advections[n])" for n = eachindex(advections)
-            f0 = Coefficients.compute_f0(fMu,SplinesDLRintegs_vMu,FourierCoefsPoisson_x;advection=advections[n])
-            error_f0 = norm(f0s_true[:,:,n].-f0)*sqrt(dx)
-            norm_f0_true = norm(f0s_true[:,:,n])*sqrt(dx)
-            if norm_f0_true > 0.0
-                error_f0 = error_f0/norm_f0_true
+            E = Coefficients.compute_E(f,SplinesDLRintegs_v,FourierCoefsPoisson_x;advection=advections[n])
+            error_E = norm(Es_true[:,:,n].-E)*sqrt(dx)
+            norm_E_true = norm(Es_true[:,:,n])*sqrt(dx)
+            if norm_E_true > 0.0
+                error_E = error_E/norm_E_true
             end
-            @test error_f0 <= tolerance
-            #println("error_f0 = ",error_f0)
+            @test error_E <= tolerance
+            #println("error_E = ",error_E)
         end
     end
 
     @testset verbose = false "K- and L-steps: advection coefficients in x and v" begin
 
-        function compute_f0true(x::Vector{Float64},alpha::Float64,a::Float64,)
-            f0 = -(alpha/a)*sin.(a*x)
-            return f0
+        # Exact electric field E for the density 1 + alpha*cos(a*x)
+        function compute_Etrue(x::Vector{Float64},alpha::Float64,a::Float64,)
+            E = -(alpha/a)*sin.(a*x)
+            return E
         end
         
-        mMu = 1.0; kapMu = -1; alphaMu = 0.01
+        m = 1.0; kappa = -1; alpha = 0.01
         a = 0.5
         x_min = 0.0; x_max = 2*pi/a
         v_min = -6.0; v_max = 6.0
-        vMu_min = v_min/sqrt(mMu); vMu_max = v_max/sqrt(mMu)
+        v_min = v_min/sqrt(m); v_max = v_max/sqrt(m)
 
         Nx = 256
-        NvMu_knots = 256
-        splineorder_vMu = 4
-        rMu = 10
+        Nv_knots = 256
+        splineorder_v = 4
+        r = 10
 
-        funcx(x_in::Float64) = Initialize.compute_fx(x_in,alphaMu,a)
-        funcvMu(v_in::Float64) = Initialize.compute_fv1(v_in,mMu)
+        # Initial value f(x,v) = funcx(x)*funcv(v)
+        funcx(x_in::Float64) = Initialize.compute_fx(x_in,alpha,a)
+        funcv(v_in::Float64) = Initialize.compute_fv1(v_in,m)
 
         xdomain = Initialize.init_domain_period(x_min,x_max,Nx)
         (FourierCoefsGradient_x,FourierCoefsHessian_x,FourierCoefsPoisson_x) = Fourier.init_fouriercoefs(xdomain)
@@ -229,95 +237,95 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         Nx = xdomain.N
         dx = xdomain.dx
         Lx = xdomain.L
-        f0_true = compute_f0true(x,alphaMu,a)
+        E_true = compute_Etrue(x,alpha,a)
 
-        # Initialize vMu B-splines and domain
+        # Initialize v B-splines and domain
         boundconds = Nothing()
-        BSplines_vMu = Initialize.init_bsplines(vMu_min,vMu_max,NvMu_knots,splineorder_vMu,boundconds)
-        vMudomain = Initialize.init_domain_nonperiod(vMu_min,vMu_max,BSplines_vMu)
-        vMu = vMudomain.v
-        NvMu = vMudomain.N
+        BSplines_v = Initialize.init_bsplines(v_min,v_max,Nv_knots,splineorder_v,boundconds)
+        vdomain = Initialize.init_domain_nonperiod(v_min,v_max,BSplines_v)
+        v = vdomain.v
+        Nv = vdomain.N
 
-        GalerkinMatrices_vMu = mySplines.compute_galerkin_matrices(BSplines_vMu)
-        (XMu,VMucoefs,SMu) = Initialize.compute_fInit_svd(x,vMu,rMu,funcx,funcvMu,BSplines_vMu,GalerkinMatrices_vMu)
-        fMu = Structs.fSVD1D(SMu,XMu,VMucoefs,rMu,Nx,NvMu,kapMu,mMu)
+        GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
+        (X,Vcoefs,S) = Initialize.compute_fInit_svd(x,v,r,funcx,funcv,BSplines_v,GalerkinMatrices_v)
+        f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kappa,m)
 
-        M = GalerkinMatrices_vMu.M00
-        ONvMu = zeros((NvMu,NvMu))
-        b1s_true = [[M;;;ONvMu];;;;[M;;;ONvMu]]
+        M = GalerkinMatrices_v.M
+        ONv = zeros((Nv,Nv))
+        Mbars_true = [[M;;;ONv];;;;[M;;;ONv]]
 
         onesNx = ones((Nx,1))
         zerosNx = zeros((Nx,1))
-        f0s_true = [[onesNx;;;zerosNx];;;;[onesNx;;;zerosNx]]
+        Es_true = [[onesNx;;;zerosNx];;;;[onesNx;;;zerosNx]]
 
-        Ir = eye(rMu)
-        Or = zeros((rMu,rMu))
-        e1Mus_true = [[Ir;;;Or];;;;[Ir;;;Or]]
-        f1Mus_true = [[Ir;;;Or];;;;[Ir;;;Or]]
+        Ir = eye(r)
+        Or = zeros((r,r))
+        e1s_true = [[Ir;;;Or];;;;[Ir;;;Or]]
+        e4s_true = [[Ir;;;Or];;;;[Ir;;;Or]]
 
         advections = ["ones","zeros"]
         len_advecs = length(advections)
-        @assert size(b1s_true)[end-1:end] == (len_advecs,len_advecs)
-        @assert size(f0s_true)[end-1:end] == (len_advecs,len_advecs)
-        @assert size(e1Mus_true)[end-1:end] == (len_advecs,len_advecs)
-        @assert size(f1Mus_true)[end-1:end] == (len_advecs,len_advecs)
+        @assert size(Mbars_true)[end-1:end] == (len_advecs,len_advecs)
+        @assert size(Es_true)[end-1:end] == (len_advecs,len_advecs)
+        @assert size(e1s_true)[end-1:end] == (len_advecs,len_advecs)
+        @assert size(e4s_true)[end-1:end] == (len_advecs,len_advecs)
         @testset verbose = true "" for m = eachindex(advections) 
             @testset verbose = true "(advection_x,advection_v) = ($(advections[m]),$(advections[n]))" for n = eachindex(advections)
                 #println("($m,$n)")
-                SplinesDLRintegs_vMu = mySplines.compute_dynlowrank_integrals(BSplines_vMu;advection=advections[m])
-                (CoefsXupdate,CoefsVupdate) = TwoParticle.compute_coefficients_XVupdate(fMu,FourierCoefsGradient_x,FourierCoefsPoisson_x,SplinesDLRintegs_vMu;advection_v=advections[n])
+                SplinesDLRintegs_v = mySplines.compute_dynlowrank_integrals(BSplines_v;advection=advections[m])
+                (CoefsXupdate,CoefsVupdate) = TwoParticle.compute_coefficients_XVupdate(f,FourierCoefsGradient_x,FourierCoefsPoisson_x,SplinesDLRintegs_v;advection_v=advections[n])
             
-                b1 = SplinesDLRintegs_vMu.b1
-                error_b1 = norm(b1s_true[:,:,m,n].-b1)
-                norm_b1_true = norm(b1s_true[:,:,m,n])
-                if norm_b1_true > 0.0
-                    error_b1 = error_b1/norm_b1_true
+                Mbar = SplinesDLRintegs_v.Mbar
+                error_Mbar = norm(Mbars_true[:,:,m,n].-Mbar)
+                norm_Mbar_true = norm(Mbars_true[:,:,m,n])
+                if norm_Mbar_true > 0.0
+                    error_Mbar = error_Mbar/norm_Mbar_true
                 end
-                @test error_b1 <= tolerance
-                #println("error_b1 = ",error_b1)
+                @test error_Mbar <= tolerance
+                #println("error_Mbar = ",error_Mbar)
             
-                f0 = CoefsXupdate.f0
-                error_f0 = norm(f0s_true[:,:,n,m].-f0)*sqrt(dx)
-                norm_f0_true = norm(f0s_true[:,:,n,m])*sqrt(dx)
-                if norm_f0_true > 0.0
-                    error_f0 = error_f0/norm_f0_true
+                E = CoefsXupdate.E
+                error_E = norm(Es_true[:,:,n,m].-E)*sqrt(dx)
+                norm_E_true = norm(Es_true[:,:,n,m])*sqrt(dx)
+                if norm_E_true > 0.0
+                    error_E = error_E/norm_E_true
                 end
-                @test error_f0 <= tolerance
-                #println("error_f0 = ",error_f0)
+                @test error_E <= tolerance
+                #println("error_E = ",error_E)
             
-                e1Mu = CoefsXupdate.e1Mu
-                error_e1Mu = norm(e1Mus_true[:,:,m,n].-e1Mu)
-                norm_e1Mu_true = norm(e1Mus_true[:,:,m,n])
-                if norm_e1Mu_true > 0.0
-                    error_e1Mu = error_e1Mu/norm_e1Mu_true
+                e1 = CoefsXupdate.e1
+                error_e1 = norm(e1s_true[:,:,m,n].-e1)
+                norm_e1_true = norm(e1s_true[:,:,m,n])
+                if norm_e1_true > 0.0
+                    error_e1 = error_e1/norm_e1_true
                 end
-                @test error_e1Mu <= tolerance
-                #println("error_e1Mu = ",error_e1Mu)
+                @test error_e1 <= tolerance
+                #println("error_e1 = ",error_e1)
             
-                f1Mu = CoefsVupdate.f1Mu
-                error_f1Mu = norm(f1Mus_true[:,:,n,m].-f1Mu)
-                norm_f1Mu_true = norm(f1Mus_true[:,:,n,m])
-                if norm_f1Mu_true > 0.0
-                    error_f1Mu = error_f1Mu/norm_f1Mu_true
+                e4 = CoefsVupdate.e4
+                error_e4 = norm(e4s_true[:,:,n,m].-e4)
+                norm_e4_true = norm(e4s_true[:,:,n,m])
+                if norm_e4_true > 0.0
+                    error_e4 = error_e4/norm_e4_true
                 end
-                @test error_f1Mu <= tolerance
-                #println("error_f1Mu = ",error_f1Mu)
+                @test error_e4 <= tolerance
+                #println("error_e4 = ",error_e4)
             end
         end
     end
 
     @testset verbose = false "S-step: advection coefficients in x and v" begin
 
-        mMu = 1.0; kapMu = -1; alphaMu = 0.01
+        m = 1.0; kappa = -1; alpha = 0.01
         a = 0.5
         x_min = 0.0; x_max = 2*pi/a
         v_min = -6.0; v_max = 6.0
-        vMu_min = v_min/sqrt(mMu); vMu_max = v_max/sqrt(mMu)
+        v_min = v_min/sqrt(m); v_max = v_max/sqrt(m)
 
         Nx = 256
-        NvMu_knots = 256
-        splineorder_vMu = 4
-        rMu = 10
+        Nv_knots = 256
+        splineorder_v = 4
+        r = 10
 
         xdomain = Initialize.init_domain_period(x_min,x_max,Nx)
         (FourierCoefsGradient_x,FourierCoefsHessian_x,FourierCoefsPoisson_x) = Fourier.init_fouriercoefs(xdomain)
@@ -326,59 +334,60 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         dx = xdomain.dx
         Lx = xdomain.L
 
-        funcx(x_in::Float64) = Initialize.compute_fx(x_in,alphaMu,a)
-        funcvMu(v_in::Float64) = Initialize.compute_fv1(v_in,mMu)
+        # Initial value f(x,v) = funcx(x)*funcv(v)
+        funcx(x_in::Float64) = Initialize.compute_fx(x_in,alpha,a)
+        funcv(v_in::Float64) = Initialize.compute_fv1(v_in,m)
 
-        # Initialize vMu B-splines and domain
+        # Initialize v B-splines and domain
         boundconds = Nothing()
-        BSplines_vMu = Initialize.init_bsplines(vMu_min,vMu_max,NvMu_knots,splineorder_vMu,boundconds)
-        vMudomain = Initialize.init_domain_nonperiod(vMu_min,vMu_max,BSplines_vMu)
-        vMu = vMudomain.v
-        NvMu = vMudomain.N
+        BSplines_v = Initialize.init_bsplines(v_min,v_max,Nv_knots,splineorder_v,boundconds)
+        vdomain = Initialize.init_domain_nonperiod(v_min,v_max,BSplines_v)
+        v = vdomain.v
+        Nv = vdomain.N
 
-        GalerkinMatrices_vMu = mySplines.compute_galerkin_matrices(BSplines_vMu)
-        (XMu,VMucoefs,SMu) = Initialize.compute_fInit_svd(x,vMu,rMu,funcx,funcvMu,BSplines_vMu,GalerkinMatrices_vMu)
-        fMu = Structs.fSVD1D(SMu,XMu,VMucoefs,rMu,Nx,NvMu,kapMu,mMu)
+        GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
+        (X,Vcoefs,S) = Initialize.compute_fInit_svd(x,v,r,funcx,funcv,BSplines_v,GalerkinMatrices_v)
+        f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kappa,m)
 
-        Ir = eye(rMu)
-        Or = zeros((rMu,rMu))
-        e1Mus_true = [[Ir;;;Or];;;;[Ir;;;Or]]
-        f1Mus_true = [[Ir;;;Or];;;;[Ir;;;Or]]
+        Ir = eye(r)
+        Or = zeros((r,r))
+        e1s_true = [[Ir;;;Or];;;;[Ir;;;Or]]
+        e4s_true = [[Ir;;;Or];;;;[Ir;;;Or]]
 
         advections = ["ones","zeros"]
         len_advecs = length(advections)
-        @assert size(e1Mus_true)[end-1:end] == (len_advecs,len_advecs)
-        @assert size(f1Mus_true)[end-1:end] == (len_advecs,len_advecs)
+        @assert size(e1s_true)[end-1:end] == (len_advecs,len_advecs)
+        @assert size(e4s_true)[end-1:end] == (len_advecs,len_advecs)
         @testset verbose = true "" for m = eachindex(advections) 
             @testset verbose = true "(advection_x,advection_v) = ($(advections[m]),$(advections[n]))" for n = eachindex(advections)
                 #println("($m,$n)")
-                SplinesDLRintegs_vMu = mySplines.compute_dynlowrank_integrals(BSplines_vMu;advection=advections[m])
-                CoefsSupdate = TwoParticle.compute_coefficients_Supdate(fMu,FourierCoefsGradient_x,FourierCoefsPoisson_x,SplinesDLRintegs_vMu;advection_v=advections[n])
+                SplinesDLRintegs_v = mySplines.compute_dynlowrank_integrals(BSplines_v;advection=advections[m])
+                CoefsSupdate = TwoParticle.compute_coefficients_Supdate(f,FourierCoefsGradient_x,FourierCoefsPoisson_x,SplinesDLRintegs_v;advection_v=advections[n])
             
-                e1Mu = CoefsSupdate.e1Mu
-                error_e1Mu = norm(e1Mus_true[:,:,m,n].-e1Mu)
-                norm_e1Mu_true = norm(e1Mus_true[:,:,m,n])
-                if norm_e1Mu_true > 0.0
-                    error_e1Mu = error_e1Mu/norm_e1Mu_true
+                e1 = CoefsSupdate.e1
+                error_e1 = norm(e1s_true[:,:,m,n].-e1)
+                norm_e1_true = norm(e1s_true[:,:,m,n])
+                if norm_e1_true > 0.0
+                    error_e1 = error_e1/norm_e1_true
                 end
-                @test error_e1Mu <= tolerance
-                #println("error_e1Mu = ",error_e1Mu)
+                @test error_e1 <= tolerance
+                #println("error_e1 = ",error_e1)
             
-                f1Mu = CoefsSupdate.f1Mu
-                error_f1Mu = norm(f1Mus_true[:,:,n,m].-f1Mu)
-                norm_f1Mu_true = norm(f1Mus_true[:,:,n,m])
-                if norm_f1Mu_true > 0.0
-                    error_f1Mu = error_f1Mu/norm_f1Mu_true
+                e4 = CoefsSupdate.e4
+                error_e4 = norm(e4s_true[:,:,n,m].-e4)
+                norm_e4_true = norm(e4s_true[:,:,n,m])
+                if norm_e4_true > 0.0
+                    error_e4 = error_e4/norm_e4_true
                 end
-                @test error_f1Mu <= tolerance
-                #println("error_f1Mu = ",error_f1Mu)
+                @test error_e4 <= tolerance
+                #println("error_e4 = ",error_e4)
             end
         end
     end
 
     @testset verbose = false "Timestep in updating X(x,t), V(v,t), and S(t) individually" begin
 
-        m = 1.0; kap = -1; a = 0.5; alpha = 0.01
+        m = 1.0; kappa = -1; a = 0.5; alpha = 0.01
         x_min = 0.0; x_max = 2*pi/a
         v_min = -6.0; v_max = 6.0
         v_min = v_min/sqrt(m); v_max = v_max/sqrt(m)
@@ -389,6 +398,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         splineorder_v = 4
         r = 10
 
+        # Initial value f(x,v) = funcx(x)*funcv(v)
         funcx(x_in::Float64) = Initialize.compute_fx(x_in,alpha,a)
         funcv(v_in::Float64) = Initialize.compute_fv1(v_in,m)
                 
@@ -414,7 +424,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         Bv = EvaluationMatrices_v.B
                 
         (X,Vcoefs,S) = Initialize.compute_fInit_svd(x,v,r,funcx,funcv,BSplines_v,GalerkinMatrices_v)
-        f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kap,m)
+        f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kappa,m)
                 
         Ir = eye(r)
         timeInteg = Integrators.rungekutta
@@ -428,7 +438,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
             CoefsSupdate = TwoParticle.compute_coefficients_Supdate(f,FourierCoefsGradient_x,FourierCoefsPoisson_x,SplinesDLRintegs_v;advection_v=advections[n])
         
             K = X*S
-            Knew = timeInteg(K_in->TwoParticle.Kstep(K_in,FourierCoefsGradient_x,CoefsXupdate,kap,m),K,dts[n])
+            Knew = timeInteg(K_in->TwoParticle.Kstep(K_in,FourierCoefsGradient_x,CoefsXupdate,kappa,m),K,dts[n])
             QR_Knew = LinearAlgebra.qr(Knew)
             Xnew = Matrix(QR_Knew.Q)
             XTXnew = Xnew'*Xnew
@@ -444,9 +454,9 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
             #println("error_XTXnew = ",error_XTXnew)
         
             Lcoefs = Vcoefs*S'
-            Lcoefsnew = timeInteg(Lcoefs_in->TwoParticle.Lstep(Lcoefs_in,GalerkinMatrices_v,SplinesDLRintegs_v,CoefsVupdate,kap,m),Lcoefs,dts[n])
+            Lcoefsnew = timeInteg(Lcoefs_in->TwoParticle.Lstep(Lcoefs_in,GalerkinMatrices_v,SplinesDLRintegs_v,CoefsVupdate,kappa,m),Lcoefs,dts[n])
             (Vcoefsnew,_) = mySplines.qr(Lcoefsnew,GalerkinMatrices_v)
-            VTVnew = InnerProducts.compute_c0(Vcoefsnew,Vcoefsnew,GalerkinMatrices_v)
+            VTVnew = InnerProducts.compute_e0(Vcoefsnew,Vcoefsnew,GalerkinMatrices_v)
             error_Lcoefs = norm(Lcoefs.-Lcoefsnew)/norm(Lcoefs)
             error_VTVnew = norm(Ir.-VTVnew)/norm(Ir)
             if dts[n] == 0.0
@@ -458,7 +468,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
             #println("error_Lcoefs = ",error_Lcoefs)
             #println("error_VTVnew = ",error_VTVnew)
         
-            Snew = timeInteg(S_in->TwoParticle.Sstep_BUG(S_in,CoefsSupdate,kap,m),S,dts[n])
+            Snew = timeInteg(S_in->TwoParticle.Sstep_BUG(S_in,CoefsSupdate,kappa,m),S,dts[n])
             error_S = norm(S.-Snew)/norm(S)
             if dts[n] == 0.0
                 @test error_S <= tolerance
@@ -471,7 +481,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
 
     @testset verbose = false "Timestep in updating f(x,v,t)" begin
 
-        m = 1.0; kap = -1; a = 0.5; alpha = 0.01
+        m = 1.0; kappa = -1; a = 0.5; alpha = 0.01
         x_min = 0.0; x_max = 2*pi/a
         v_min = -6.0; v_max = 6.0
         v_min = v_min/sqrt(m); v_max = v_max/sqrt(m)
@@ -482,6 +492,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         splineorder_v = 4
         r = 10
 
+        # Initial value f(x,v) = funcx(x)*funcv(v)
         funcx(x_in::Float64) = Initialize.compute_fx(x_in,alpha,a)
         funcv(v_in::Float64) = Initialize.compute_fv1(v_in,m)
 
@@ -507,7 +518,7 @@ runtests_dynlowrank1D1D(;tolerance=1e-4::Float64) = @testset verbose = true "[1D
         Bv = EvaluationMatrices_v.B
 
         (X,Vcoefs,S) = Initialize.compute_fInit_svd(x,v,r,funcx,funcv,BSplines_v,GalerkinMatrices_v)
-        f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kap,m)
+        f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kappa,m)
         f_full = X*S*(Bv*Vcoefs)'
 
         timeInteg = Integrators.rungekutta

@@ -1,3 +1,5 @@
+# Linear advection with constant coefficients in one dimension of x and v: compares the numerical solution of the fixed-rank BUG integrator
+# with the exact solution, which is the shifted initial value. Change advection_x and advection_v for advection in x or v only
 using PyPlot
 using LinearAlgebra
 using SparseArrays
@@ -21,6 +23,7 @@ include("./../inhomodirichlet.jl")
 include("./../twoparticle3D.jl")
 include("./../integrators.jl")
 
+# Nt time steps of size dt, starting from f; rhs_step performs a single step with the time integrator timeInteg
 function run_simulation(f::Structs.fSVD,rhs_step::Function,Nt::Int64,dt::Float64,timeInteg::Function)
 
     for nt = 0:Nt-1
@@ -33,7 +36,7 @@ function run_simulation(f::Structs.fSVD,rhs_step::Function,Nt::Int64,dt::Float64
     return f
 end
 
-kap = -1; a = 0.5; alpha = 1.0
+kappa = -1; a = 0.5; alpha = 1.0
 x_min = 0.0; x_max = 2*pi/a
 Nx = 128
 
@@ -60,6 +63,7 @@ dt = time_final/Nt
 Nt = 2000
 t = Nt*dt
 
+# Initial value f(x,v) = funcx(x)*funcv(v)
 funcx(x_in::Float64) = Initialize.compute_fx(x_in,alpha,a)
 #funcx(x_in::Float64) = 1
 funcv(v_in::Float64) = Initialize.compute_fv1(v_in,m)
@@ -90,7 +94,7 @@ GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
 Bv = EvaluationMatrices_v.B
         
 (X,Vcoefs,S) = Initialize.compute_fInit_svd(x,v,r,funcx,funcv,BSplines_v,GalerkinMatrices_v)
-f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kap,m)
+f = Structs.fSVD1D(S,X,Vcoefs,r,Nx,Nv,kappa,m)
 f_full = X*S*(Bv*Vcoefs)'
 
 advection_x = "zeros"
@@ -116,13 +120,14 @@ timeInteg = Integrators.rungekutta
 #@assert length(dts) == length(advections)
 #@testset verbose = true "dt = $(dts[n]), advection = $(advections[n])" for n = eachindex(dts)
     SplinesDLRintegs_v = mySplines.compute_dynlowrank_integrals(BSplines_v;advection=advection_x)
-    updatefMu_step_fixedrank(f_in::Structs.fSVD1D,timeInteg_in::Function,dt_in::Float64) = TwoParticle.updatef_BUG_fixedrank(f_in,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,SplinesDLRintegs_v,timeInteg_in,dt_in;advection_v=advection_v)
-    f_fin = run_simulation(f,updatefMu_step_fixedrank,Nt,dt,timeInteg)
+    # Single time step with the settings from above
+    update_f_step_fixedrank(f_in::Structs.fSVD1D,timeInteg_in::Function,dt_in::Float64) = TwoParticle.updatef_BUG_fixedrank(f_in,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,SplinesDLRintegs_v,timeInteg_in,dt_in;advection_v=advection_v)
+    f_fin = run_simulation(f,update_f_step_fixedrank,Nt,dt,timeInteg)
     X_fin = f_fin.X
     Vcoefs_fin = f_fin.Vcoefs
     S_fin = f_fin.S
     f_fin_full = X_fin*S_fin*(Bv*Vcoefs_fin)'
-    f_fin_full_true = Initialize.compute_fInit(x.-sv*t,vcoll.-(kap/m)*sx*t,funcx,funcv)
+    f_fin_full_true = Initialize.compute_fInit(x.-sv*t,vcoll.-(kappa/m)*sx*t,funcx,funcv)
     error_f_fin = sqrt(trapz(vcoll,sum((f_fin_full_true.-f_fin_full).^2*dx,dims=1))[1])/sqrt(trapz(vcoll,sum(f_fin_full_true.^2*dx,dims=1))[1])
     error_f_init = sqrt(trapz(vcoll,sum((f_full.-f_fin_full).^2*dx,dims=1))[1])/sqrt(trapz(vcoll,sum(f_full.^2*dx,dims=1))[1])
     println("error_f_fin = ",error_f_fin)

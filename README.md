@@ -49,6 +49,8 @@ The solver consists of modules that the scripts load with `include`. They build 
 
 `groupbandedtensors.jl` is independent of them. It contains contractions of the collision tensors that exploit the band structure.
 
+The variables are named after the symbols in the paper, see [Notation](#notation-paper-and-code).
+
 ## Workflow: from the simulation to the figures
 
 The values shown in the figures are stored in `plotdata/`, so that **the figures can be drawn without running any simulation**
@@ -149,7 +151,7 @@ run whose parameters are set at its top, but does not plot anything.
 
 Each row of the table is drawn by one script from the values in `plotdata/`. To compute these values again, one run of the main
 script is required per listed combination, followed by the extraction (step 3). All runs use
-`v_max = 8`, $N_x = 32$ and `cg_tol = 1e-5`; the final time, time step and `truncsvd_tol` are set by the test case. Set the number
+`v_max = 8`, $N_x = 32$ and `tol_CG = 1e-5`; the final time, time step and `tol_rank` are set by the test case. Set the number
 of knots in the script to $N_v - k + 2$.
 
 | Experiment | Runs | Script (`..._examine_output_*.jl`) | Figures |
@@ -170,6 +172,126 @@ The results and figures of these studies are part of the repository, in their `r
 |---|---|---|
 | Convergence of the Rosenbluth potentials, B-splines vs. Fourier | `boundarytensors3D_full.jl`, `poisson3D_fourier-vs-bsplines.jl`, `rosenbluth_convergence/` | [rosenbluth_convergence/README.md](rosenbluth_convergence/README.md) |
 | Costs for evaluating $C[V,V]$ and $C[L,L]$ | `groupbandedtensors.jl`, `bandedtensor_study/` | [bandedtensor_study/REPRODUCE.md](bandedtensor_study/REPRODUCE.md) |
+
+## Notation: paper and code
+
+The code follows the notation of the paper as far as ASCII names allow. The comments in the code cite the formulas by their labels
+in the LaTeX source of the paper, e.g. `eq:K-equations`, as do the tables below. In 3D, the suffixes `comp1`, `comp2`, `comp3` (or
+`x`, `y`, `z` and `vx`, `vy`, `vz`) denote the directions: `Mcomp2` is the mass matrix $\mathsf{M}$ for $v_y$. Functions ending in
+`_tenop` are the 3D versions, the others of the same name the 1D versions.
+
+**Equation and parameters**
+
+| Paper | Code | Where | Label |
+|---|---|---|---|
+| $f$ | `f` (type `fSVD3D`) | `structs.jl` | `eq:vlaspoisfokkplanck_normalized` |
+| $\mathbf{E}$ | `E`, `compute_E_tenop` | `coefficients.jl` | `eq:vlaspoisfokkplanck_normalized` |
+| $\int f\,d\mathbf{v}$ | `compute_rho_tenop` | `coefficients.jl` | `eq:rho_vintegral` |
+| $1/\mathrm{Kn}$ | `knudsInv` $= 4\pi/\mathrm{Kn}$, see [below](#normalization-of-the-rosenbluth-potentials) | main script | `eq:vlaspoisfokkplanck_normalized` |
+| $\kappa = -1$, $m = 1$ | `kappa`, `m` (field of `fSVD3D`: `kap`) | main script | |
+| $L$, $N_x$ | `Lx`, `Nx` | `structs.jl` (`xDomain3D`) | `sec:discrete_x` |
+| $v_{\mathrm{max}}$, $N_v$, $k$ | `v_max`, `Nvx`, `splineorder` | main script | `eq:knots` |
+| $a$, $\alpha$, $\mathbf{v}_0$ | `a`, `alpha`, `(v0x,v0y,v0z)` | main script | `eq:initialvalue_experiment1`, `eq:initialvalue_linearlandau`, `eq:initialvalue_two-stream` |
+| $\Delta t$, $N_t$ | `dt`, `Nt` | main script | |
+| $\mathrm{tol}_{\mathrm{rank}}$, $\mathrm{tol}_{\mathrm{CG}}$ | `tol_rank`, `tol_CG` | main script | `sec:BUG_general`, `alg:conjgrad_tensorsys` |
+
+**Low-rank factors and BUG steps** (`twoparticle3D.jl`)
+
+| Paper | Code | Label |
+|---|---|---|
+| $X_{i_1}$, $S_{i_1 i_2}$ | `X` (values on the grid), `S` | `eq:f_lowrank` |
+| $V_{\ell_1 \ell_2 \ell_3 i_2}$ (coefficients of $V_{i_2}$) | `Vcoefs` | `eq:bsplinesbasis3D` |
+| $\varphi_{\ell_1 \ell_2 \ell_3 i_2}$, $\psi_{\ell_1 \ell_2 \ell_3 i_2}$ | `phicoefs`, `psicoefs` | `eq:Rosenbluth_lowrank` |
+| $K_{i_2}$, right-hand side of the $K$-step | `K`, `Kstep` | `eq:Kstep`, `eq:K-equations` |
+| $L_{\ell_1 \ell_2 \ell_3 i_1}$, right-hand side of the $L$-step | `Lcoefs`, `Lstep` | `eq:Lstep`, `eq:L-equations2` |
+| right-hand side of the $S$-step | `Sstep_BUG` | `eq:Sstep`, `eq:S-equations` |
+| $\hat{X}$, $\hat{V}$, $\hat{S}$ | `Xnew`, `Vcoefsnew`, `Snew` | `eq:thinQR`, `eq:Sstep` |
+| $M = \langle \hat{X}, X^0 \rangle_{\mathbf{x}}$, $N = \langle \hat{V}, V^0 \rangle_{\mathbf{v}}$ | `M`, `N` | below `eq:Sstep` |
+| $\hat{\Sigma}$, $\hat{P}$, $\hat{Q}$ (truncated SVD of $\hat{S}$) | `Strunc`, `Ptrunc`, `Qtrunc` | `sec:BUG_general` |
+
+**Coefficients** (`innerproducts.jl`, `coefficients.jl`; each is computed by a function of the same name, e.g. `compute_e1_tenop`)
+
+| Paper | Code | Label |
+|---|---|---|
+| $\mathbf{e}^1 = \langle V, \mathbf{v} V \rangle_{\mathbf{v}}$ | `e1` | `eq:K-equations`, `eq:integral_vfuncs1` |
+| $\mathbf{e}^2 = \langle V, \nabla_{\mathbf{v}} V \rangle_{\mathbf{v}}$ | `e2` | `eq:K-equations`, `eq:integral_vfuncs1` |
+| $\mathbf{e}^3 = \langle X, \nabla_{\mathbf{x}} X \rangle_{\mathbf{x}}$ | `e3` | `eq:L-equations` |
+| $\mathbf{e}^4 = \langle X, \mathbf{E} X \rangle_{\mathbf{x}}$ | `e4` | `eq:L-equations` |
+| $g^1$, $g^2$, $g^3$ | `g1`, `g2`, `g3` | `eq:K-equations`, `eq:L-equations`, `eq:S-equations` |
+| $C[V,V]$ (projected onto the B-splines) | `CVV` (opposite sign, see below) | `eq:colltermL` |
+| $\langle u_{i'}, u_i \rangle$ | `compute_e0`, `compute_e0_tenop` | `eq:integral_vfuncs2` |
+| $\langle V, C[V,V] \rangle_{\mathbf{v}}$ | `e5` | `eq:K-equations`, `eq:S-equations`, `eq:integral_vfuncs1` |
+| $\langle X, XX \rangle_{\mathbf{x}}$ | `e6` | `eq:L-equations`, `eq:S-equations` |
+
+The paper has symbols only for $\mathbf{e}^1,\dots,\mathbf{e}^4$. The names `e0`, `e5` and `e6` continue this numbering in the code
+for the terms in the last three rows.
+
+**B-splines and Galerkin matrices** (`splines.jl`)
+
+| Paper | Code | Label |
+|---|---|---|
+| $B_\ell(v)$ at given points | `EvaluationMatrices3D`: `Bcomp1`, ... | `eq:bsplinesbasis3D` |
+| $\mathsf{M}$, $\mathsf{S}$ | `GalerkinMatrices3D`: `Mcomp1`, `Scomp1`, ... | `eq:mass_surface`, `eq:inhomopoisson_tensorsys` |
+| $\mathsf{L}$ with $\mathsf{M} = \mathsf{L}\mathsf{L}^\top$ | `GalerkinMatrices3D`: `Lcomp1`, ... | `alg:U-orthonormal_basis` |
+| $\bar{\mathsf{M}}$, $\tilde{\mathsf{M}}$ | `DynamicalLowRankIntegrals3D`: `Mbarcomp1`, `Mtildecomp1`, ... | `eq:galerkinmatrices` |
+| $\int B_\ell\,dv$ | `DynamicalLowRankIntegrals3D`: `intBcomp1`, ... | `eq:rho_vintegral` |
+| $\mathsf{T}^{000}$, $\mathsf{T}^{101}$, $\mathsf{T}^{011}$, $\mathsf{T}^{112}$ | `GalerkinTensors3D`: `Tcomp1_000`, `Tcomp1_101`, ... | `eq:colltermL` |
+
+**Poisson equations for the Rosenbluth potentials** (`inhomodirichlet.jl`)
+
+| Paper | Code | Label |
+|---|---|---|
+| $T_{\ell' \ell k_1 k_2 k_3}$ | `T_xy0`, `T_xyN` (faces $v_z = \mp v_{\mathrm{max}}$) and, for the other faces, `T_x0z`, `T_xNz`, `T_0yz`, `T_Nyz` | `eq:mass_surface2` |
+| $A(\lvert\mathbf{v}-\mathbf{v}'\rvert)$ | `phi_kernel`, `psi_kernel` (`twoparticle3D.jl`) | `eq:mass_surface2` |
+| $c$, $d_{\ell' \ell}$ | `c`, `d_xy0`, ... | `eq:poisson_vspace`, `eq:mass_surface2` |
+| $u_{1 \ell_2 \ell_3}$ etc. (boundary coefficients) | `compute_boundcoefs!` | `eq:mass_surface` |
+| $b_{\ell'_1 \ell'_2 \ell'_3}$ | `compute_boundterm_poisson` | `eq:inhomopoisson_tensorsys` |
+| $u_{\ell_1 \ell_2 \ell_3}$ (inner coefficients) | `solve_inhomogenous_poisson!` | `eq:inhomopoisson_tensorsys` |
+
+**Algorithms** (`splines.jl`)
+
+| Paper | Code | Label |
+|---|---|---|
+| $\mathcal{X} \times_1 U_1 \times_2 U_2 \times_3 U_3$ | `spttm` | `eq:tensor_system` |
+| Solution of a tensor linear system | `sptdm` | `alg:multilinear_system` |
+| Conjugate gradient method: $\mathcal{X}$, $\mathcal{R}$, $\mathcal{P}$, $\alpha$, $\beta$ | `conjugate_gradient!`: `X`, `R`, `P`, `alpha`, `beta` | `alg:conjgrad_tensorsys` |
+| $U$-orthonormal basis | `mySplines.qr` | `alg:U-orthonormal_basis` |
+
+**Contraction study** (`groupbandedtensors.jl`, `bandedtensor_study/`)
+
+| Paper | Code | Label |
+|---|---|---|
+| $\tilde{d}$, $\bar{d}$, $d$ | `dtilde`, `dbar`, `out` | `eq:colltermLstep1`, `eq:colltermLstep2` |
+| Procedure `eq:colltermLstep1` | kernel (A), `apply_tensor_kron_v_lstep1!` | `eq:colltermLstep1` |
+| Procedure `eq:colltermLstep2` | kernel (B), `apply_tensor_kron_v_banded!` | `eq:colltermLstep2` |
+
+**Indices**
+
+| Paper | Code |
+|---|---|
+| $\ell'_1, \ell'_2, \ell'_3$ (test functions) | `lp1`, `lp2`, `lp3` |
+| $\ell_1, \ell_2, \ell_3$ | `l1`, `l2`, `l3` |
+| $k_1, k_2, k_3$ (B-splines of the potentials) | `k1`, `k2`, `k3` |
+| $i_1, i_2, j_1, j_2$ and $i'_1, i'_2$ (rank) | `i1`, `i2`, `j1`, `j2` and `ip1`, `ip2` |
+| grid points in $\mathbf{x}$ and evaluation points in $\mathbf{v}$ (no symbols in the paper) | `m1`, `m2`, `m3` and `n1`, `n2`, `n3` |
+
+**Differences between the formulas in the paper and the code**
+
+- The potentials in the code are smaller by the factor $4\pi$, which is included in `knudsInv` instead, see
+  [below](#normalization-of-the-rosenbluth-potentials). Accordingly, $c = -1/(4\pi)$ for $\varphi$ and $c = -1/(8\pi)$ for $\psi$
+  instead of $-1$ and $-1/2$.
+- The stored boundary tensors do not contain $c$; `compute_boundcoefs!` multiplies by it.
+- `CVV` contains the minus sign from the integration by parts, i.e. it is $-1$ times $C[V,V]$ as defined in `eq:colltermL`. The
+  collision term therefore enters the $L$-step with a plus sign.
+- The code keeps $\kappa$ and $m$ as parameters. The collision term has the prefactor $\kappa^2/m$, which is 1 in the paper.
+- Inner products over $\mathbf{x}$ are sums over the grid points without the weight $\Delta x\,\Delta y\,\Delta z$. `X` is orthonormal
+  with respect to this sum, and `S` contains the remaining factor.
+- `E`, `e4`, `g1`, `g2` and `g3` are evaluated once with the initial value of each $K$-, $L$- or $S$-step and stay fixed during the
+  Runge–Kutta stages, whereas the paper writes them as functions of the current $K$, $L$ or $S$.
+
+**Names that do not follow the paper.** The fields of `Structs.fSVD3D` (e.g. `kap`) are part of the saved checkpoints, which could not
+be loaded anymore if the fields were renamed. For the same reason, the names of the result folders and files (`energy_fMu`,
+`..._tolrank1.0e-5`, ...), the keys in `plotdata/`, the columns of the CSV files and the environment variables are unchanged.
 
 ## Normalization of the Rosenbluth potentials
 

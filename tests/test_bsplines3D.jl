@@ -10,11 +10,14 @@ using ..Initialize
 using ..mySplines
 using ..InnerProducts
 
+# 3D counterpart of runtests_bsplines1D: inner products e0 = <u,w>, e1 = <u,v w> and e2 = <u,grad(w)> for Hermite polynomials and
+# gaussians, and the collision term CVV = C[V,V] and its projection e5 = <V,C[V,V]> (eq:colltermL) for quadratic functions V
 runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TESTS FOR B-SPLINES BASIS" begin
 
     @testset "Integrals with Hermite polynomials" begin
 
         vh = variable(Polynomial{Rational{Int}})
+        # Hermite polynomial H_l(v) and its derivative
         hermite(v::Float64,l::Int64) = SpecialPolynomials.basis(Hermite,l)(vh)(v)
         hermite_deriv(v::Float64,l::Int64) = Polynomials.derivative(SpecialPolynomials.basis(Hermite,l))(vh)(v)
 
@@ -72,9 +75,9 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         Bvz = EvaluationMatrices.Bcomp3
 
         GalerkinMatrices = mySplines.compute_galerkin_matrices(BSplines)
-        Mvx = GalerkinMatrices.Mcomp1_00
-        Mvy = GalerkinMatrices.Mcomp2_00
-        Mvz = GalerkinMatrices.Mcomp3_00
+        Mvx = GalerkinMatrices.Mcomp1
+        Mvy = GalerkinMatrices.Mcomp2
+        Mvz = GalerkinMatrices.Mcomp3
 
         # Construct r Hermite polynomials of degree up to r-1, set
         # r = splineorder to ensure exact evaluation of projection
@@ -99,9 +102,9 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         #   H_{i-1}(v)*H''_{j-1}(v),
         # for i,j = 1,...,r from v = v_min to v = v_max
         # (Computing using the Polynomials and SpecialPolynomials libraries)
-        c0HH_true = zeros((r,r))
-        c1HdH_true = zeros((3,r,r))
-        c2HdH_true = zeros((3,r,r))
+        e0HH_true = zeros((r,r))
+        e1HdH_true = zeros((3,r,r))
+        e2HdH_true = zeros((3,r,r))
         weight = SpecialPolynomials.basis(Hermite,1)/2 # v
         for i = 1:r
             polyi = SpecialPolynomials.basis(Hermite,i-1) # H_{i-1}(v)
@@ -111,18 +114,18 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
                 d2polyj = Polynomials.derivative(dpolyj)
             
                 # 1D integrals
-                c0HH_1D = Polynomials.integrate(polyi*polyj,v_min,v_max)
-                c1HdH_1D = Polynomials.integrate(polyi*weight*dpolyj,v_min,v_max)
-                c2HdH_1D = Polynomials.integrate(polyi*d2polyj,v_min,v_max)
+                e0HH_1D = Polynomials.integrate(polyi*polyj,v_min,v_max)
+                e1HdH_1D = Polynomials.integrate(polyi*weight*dpolyj,v_min,v_max)
+                e2HdH_1D = Polynomials.integrate(polyi*d2polyj,v_min,v_max)
             
                 # 3D integrals as products of 1D integrals
-                c0HH_true[i,j] = c0HH_1D*c0HH_1D*c0HH_1D
-                c1HdH_true[1,i,j] = c1HdH_1D*c0HH_1D*c0HH_1D
-                c1HdH_true[2,i,j] = c0HH_1D*c1HdH_1D*c0HH_1D
-                c1HdH_true[3,i,j] = c0HH_1D*c0HH_1D*c1HdH_1D
-                c2HdH_true[1,i,j] = c2HdH_1D*c0HH_1D*c0HH_1D
-                c2HdH_true[2,i,j] = c0HH_1D*c2HdH_1D*c0HH_1D
-                c2HdH_true[3,i,j] = c0HH_1D*c0HH_1D*c2HdH_1D
+                e0HH_true[i,j] = e0HH_1D*e0HH_1D*e0HH_1D
+                e1HdH_true[1,i,j] = e1HdH_1D*e0HH_1D*e0HH_1D
+                e1HdH_true[2,i,j] = e0HH_1D*e1HdH_1D*e0HH_1D
+                e1HdH_true[3,i,j] = e0HH_1D*e0HH_1D*e1HdH_1D
+                e2HdH_true[1,i,j] = e2HdH_1D*e0HH_1D*e0HH_1D
+                e2HdH_true[2,i,j] = e0HH_1D*e2HdH_1D*e0HH_1D
+                e2HdH_true[3,i,j] = e0HH_1D*e0HH_1D*e2HdH_1D
             end
         end
 
@@ -147,7 +150,7 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         Hcoefs = mySplines.sptdm(rhs,Mvx,Mvy,Mvz)
         Heval = mySplines.spttm(Hcoefs,Bvx,Bvy,Bvz)
 
-        # To test the functions compute_c1() and compute_c2(), the sum of
+        # To test the functions compute_e1() and compute_e2(), the sum of
         # the first partial derivatives is used as their second argument.
         # These functions return integrals of weighted products and gradients,
         # respectively. Using a sum of first partial derivatives ensures
@@ -189,64 +192,65 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         #println("error_Heval = ",error_Heval)
         #println("error_dHeval = ",error_dHeval)
 
-        c0HH = InnerProducts.compute_c0_tenop(Hcoefs,Hcoefs,GalerkinMatrices)
-        error_c0HH = norm(c0HH_true.-c0HH)/norm(c0HH_true)
-        @test error_c0HH <= tolerance
-        #println("error_c0HH = ",error_c0HH)
+        e0HH = InnerProducts.compute_e0_tenop(Hcoefs,Hcoefs,GalerkinMatrices)
+        error_e0HH = norm(e0HH_true.-e0HH)/norm(e0HH_true)
+        @test error_e0HH <= tolerance
+        #println("error_e0HH = ",error_e0HH)
 
         SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection=("off","off","off"))
 
-        c1HH = InnerProducts.compute_c1_tenop(Hcoefs,Hcoefs,GalerkinMatrices,SplinesDLRintegs)
-        error_c1HH = norm(c1HH)/sqrt(3*r*r)
-        @test error_c1HH <= tolerance
-        #println("error_c1HH = ",error_c1HH)
+        e1HH = InnerProducts.compute_e1_tenop(Hcoefs,Hcoefs,GalerkinMatrices,SplinesDLRintegs)
+        error_e1HH = norm(e1HH)/sqrt(3*r*r)
+        @test error_e1HH <= tolerance
+        #println("error_e1HH = ",error_e1HH)
 
-        c1HdH = InnerProducts.compute_c1_tenop(Hcoefs,dHcoefs,GalerkinMatrices,SplinesDLRintegs)
-        error_c1HdH = norm(c1HdH_true.-c1HdH)/norm(c1HdH_true)
-        @test error_c1HdH <= tolerance
-        #println("error_c1HdH = ",error_c1HdH)
+        e1HdH = InnerProducts.compute_e1_tenop(Hcoefs,dHcoefs,GalerkinMatrices,SplinesDLRintegs)
+        error_e1HdH = norm(e1HdH_true.-e1HdH)/norm(e1HdH_true)
+        @test error_e1HdH <= tolerance
+        #println("error_e1HdH = ",error_e1HdH)
 
-        c2HH = InnerProducts.compute_c2_tenop(Hcoefs,Hcoefs,GalerkinMatrices,SplinesDLRintegs)
-        error_c2HH = norm(c2HH)/sqrt(3*r*r)
-        @test error_c2HH <= tolerance
-        #println("error_c2HH = ",error_c2HH)
+        e2HH = InnerProducts.compute_e2_tenop(Hcoefs,Hcoefs,GalerkinMatrices,SplinesDLRintegs)
+        error_e2HH = norm(e2HH)/sqrt(3*r*r)
+        @test error_e2HH <= tolerance
+        #println("error_e2HH = ",error_e2HH)
 
-        c2HdH = InnerProducts.compute_c2_tenop(Hcoefs,dHcoefs,GalerkinMatrices,SplinesDLRintegs)
-        error_c2HdH = norm(c2HdH_true.-c2HdH)/norm(c2HdH_true)
-        @test error_c2HdH <= tolerance
-        #println("error_c2HdH = ",error_c2HdH)
+        e2HdH = InnerProducts.compute_e2_tenop(Hcoefs,dHcoefs,GalerkinMatrices,SplinesDLRintegs)
+        error_e2HdH = norm(e2HdH_true.-e2HdH)/norm(e2HdH_true)
+        @test error_e2HdH <= tolerance
+        #println("error_e2HdH = ",error_e2HdH)
 
         advections = [("off","off","off"),("ones","ones","ones"),("zeros","zeros","zeros"),
                       ("ones","zeros","zeros"),("zeros","ones","zeros"),("zeros","zeros","ones"),
                       ("ones","ones","zeros"),("ones","zeros","ones"),("zeros","ones","ones")]
-        # Append true values of c1HH, which has two axes, for each advection case along the third axis
-        c1HHs_true = zeros((3,r,r,length(advections)))
-        c1HHs_true[1,:,:,:] = [zeros((r,r));;;c0HH_true;;;zeros((r,r));;;
-                               c0HH_true;;;zeros((r,r));;;zeros((r,r));;;
-                               c0HH_true;;;c0HH_true;;;zeros((r,r))]
-        c1HHs_true[2,:,:,:] = [zeros((r,r));;;c0HH_true;;;zeros((r,r));;;
-                               zeros((r,r));;;c0HH_true;;;zeros((r,r));;;
-                               c0HH_true;;;zeros((r,r));;;c0HH_true]
-        c1HHs_true[3,:,:,:] = [zeros((r,r));;;c0HH_true;;;zeros((r,r));;;
-                               zeros((r,r));;;zeros((r,r));;;c0HH_true;;;
-                               zeros((r,r));;;c0HH_true;;;c0HH_true]
-        @assert length(advections) == size(c1HHs_true)[end]
+        # Append true values of e1HH, which has two axes, for each advection case along the third axis
+        e1HHs_true = zeros((3,r,r,length(advections)))
+        e1HHs_true[1,:,:,:] = [zeros((r,r));;;e0HH_true;;;zeros((r,r));;;
+                               e0HH_true;;;zeros((r,r));;;zeros((r,r));;;
+                               e0HH_true;;;e0HH_true;;;zeros((r,r))]
+        e1HHs_true[2,:,:,:] = [zeros((r,r));;;e0HH_true;;;zeros((r,r));;;
+                               zeros((r,r));;;e0HH_true;;;zeros((r,r));;;
+                               e0HH_true;;;zeros((r,r));;;e0HH_true]
+        e1HHs_true[3,:,:,:] = [zeros((r,r));;;e0HH_true;;;zeros((r,r));;;
+                               zeros((r,r));;;zeros((r,r));;;e0HH_true;;;
+                               zeros((r,r));;;e0HH_true;;;e0HH_true]
+        @assert length(advections) == size(e1HHs_true)[end]
         @testset "advection = $(advections[n])" for n = eachindex(advections)
             SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection=advections[n])
         
-            c1HH = InnerProducts.compute_c1_tenop(Hcoefs,Hcoefs,GalerkinMatrices,SplinesDLRintegs)
-            error_c1HH = norm(c1HHs_true[:,:,:,n].-c1HH)/sqrt(3*r*r)
-            norm_c1HH_true = norm(c1HHs_true[:,:,:,n])/sqrt(3*r*r)
-            if norm_c1HH_true > 0.0
-                error_c1HH = error_c1HH/norm_c1HH_true
+            e1HH = InnerProducts.compute_e1_tenop(Hcoefs,Hcoefs,GalerkinMatrices,SplinesDLRintegs)
+            error_e1HH = norm(e1HHs_true[:,:,:,n].-e1HH)/sqrt(3*r*r)
+            norm_e1HH_true = norm(e1HHs_true[:,:,:,n])/sqrt(3*r*r)
+            if norm_e1HH_true > 0.0
+                error_e1HH = error_e1HH/norm_e1HH_true
             end
-            @test error_c1HH <= tolerance
-            #println("error_c1HH = ",error_c1HH)
+            @test error_e1HH <= tolerance
+            #println("error_e1HH = ",error_e1HH)
         end
     end
     
     @testset "Integrals with gaussians" begin
 
+        # Gaussian sqrt(gamm/pi)*exp(-gamm*v^2) and its derivative
         funcv(v::Float64,gamm::Float64) = sqrt(gamm/pi)*exp(-gamm*v^2)
         funcv_deriv(v::Float64,gamm::Float64) = -2*gamm*v*funcv(v,gamm)
 
@@ -304,9 +308,9 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         Bvz = EvaluationMatrices.Bcomp3
 
         GalerkinMatrices = mySplines.compute_galerkin_matrices(BSplines)
-        Mvx = GalerkinMatrices.Mcomp1_00
-        Mvy = GalerkinMatrices.Mcomp2_00
-        Mvz = GalerkinMatrices.Mcomp3_00
+        Mvx = GalerkinMatrices.Mcomp1
+        Mvy = GalerkinMatrices.Mcomp2
+        Mvz = GalerkinMatrices.Mcomp3
 
         # Construct r funcv polynomials of degree up to r-1, set
         # r = splineorder to ensure exact evaluation of projection
@@ -333,27 +337,27 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         #   g_{i}(v)*g''_{j}(v),
         # for i,j = 1,...,r from v = v_min to v = v_max
         # (Computing using Mathematica)
-        c0gg_true = zeros((r,r))
-        c1gdg_true = zeros((3,r,r))
-        c2gdg_true = zeros((3,r,r))
+        e0gg_true = zeros((r,r))
+        e1gdg_true = zeros((3,r,r))
+        e2gdg_true = zeros((3,r,r))
         for i = 1:r
             gammi = gamms[i]
             for j = 1:r
                 gammj = gamms[j]
             
                 # 1D integrals
-                c0gg_1D = sqrt(gammi*gammj/((gammi+gammj)*pi))
-                c1gdg_1D = -sqrt(gammi/pi)*(gammj/(gammi+gammj))^(1.5)
-                c2gdg_1D = -(2/sqrt(pi))*((gammi*gammj)/(gammi+gammj))^(1.5)
+                e0gg_1D = sqrt(gammi*gammj/((gammi+gammj)*pi))
+                e1gdg_1D = -sqrt(gammi/pi)*(gammj/(gammi+gammj))^(1.5)
+                e2gdg_1D = -(2/sqrt(pi))*((gammi*gammj)/(gammi+gammj))^(1.5)
             
                 # 3D integrals as products of 1D integrals
-                c0gg_true[i,j] = c0gg_1D*c0gg_1D*c0gg_1D
-                c1gdg_true[1,i,j] = c1gdg_1D*c0gg_1D*c0gg_1D
-                c1gdg_true[2,i,j] = c0gg_1D*c1gdg_1D*c0gg_1D
-                c1gdg_true[3,i,j] = c0gg_1D*c0gg_1D*c1gdg_1D
-                c2gdg_true[1,i,j] = c2gdg_1D*c0gg_1D*c0gg_1D
-                c2gdg_true[2,i,j] = c0gg_1D*c2gdg_1D*c0gg_1D
-                c2gdg_true[3,i,j] = c0gg_1D*c0gg_1D*c2gdg_1D
+                e0gg_true[i,j] = e0gg_1D*e0gg_1D*e0gg_1D
+                e1gdg_true[1,i,j] = e1gdg_1D*e0gg_1D*e0gg_1D
+                e1gdg_true[2,i,j] = e0gg_1D*e1gdg_1D*e0gg_1D
+                e1gdg_true[3,i,j] = e0gg_1D*e0gg_1D*e1gdg_1D
+                e2gdg_true[1,i,j] = e2gdg_1D*e0gg_1D*e0gg_1D
+                e2gdg_true[2,i,j] = e0gg_1D*e2gdg_1D*e0gg_1D
+                e2gdg_true[3,i,j] = e0gg_1D*e0gg_1D*e2gdg_1D
             end
         end
 
@@ -379,7 +383,7 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         gcoefs = mySplines.sptdm(rhs,Mvx,Mvy,Mvz)
         geval = mySplines.spttm(gcoefs,Bvx,Bvy,Bvz)
 
-        # To test the functions compute_c1() and compute_c2(), the sum of
+        # To test the functions compute_e1() and compute_e2(), the sum of
         # the first partial derivatives is used as their second argument.
         # These functions return integrals of weighted products and gradients,
         # respectively. Using a sum of first partial derivatives ensures
@@ -421,64 +425,65 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         #println("error_geval = ",error_geval)
         #println("error_dgeval = ",error_dgeval)
 
-        c0gg = InnerProducts.compute_c0_tenop(gcoefs,gcoefs,GalerkinMatrices)
-        error_c0gg = norm(c0gg_true.-c0gg)/norm(c0gg_true)
-        @test error_c0gg <= tolerance
-        #println("error_c0gg = ",error_c0gg)
+        e0gg = InnerProducts.compute_e0_tenop(gcoefs,gcoefs,GalerkinMatrices)
+        error_e0gg = norm(e0gg_true.-e0gg)/norm(e0gg_true)
+        @test error_e0gg <= tolerance
+        #println("error_e0gg = ",error_e0gg)
 
         SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection=("off","off","off"))
 
-        c1gg = InnerProducts.compute_c1_tenop(gcoefs,gcoefs,GalerkinMatrices,SplinesDLRintegs)
-        error_c1gg = norm(c1gg)/sqrt(3*r*r)
-        @test error_c1gg <= tolerance
-        #println("error_c1gg = ",error_c1gg)
+        e1gg = InnerProducts.compute_e1_tenop(gcoefs,gcoefs,GalerkinMatrices,SplinesDLRintegs)
+        error_e1gg = norm(e1gg)/sqrt(3*r*r)
+        @test error_e1gg <= tolerance
+        #println("error_e1gg = ",error_e1gg)
 
-        c1gdg = InnerProducts.compute_c1_tenop(gcoefs,dgcoefs,GalerkinMatrices,SplinesDLRintegs)
-        error_c1gdg = norm(c1gdg_true.-c1gdg)/norm(c1gdg_true)
-        @test error_c1gdg <= tolerance
-        #println("error_c1gdg = ",error_c1gdg)
+        e1gdg = InnerProducts.compute_e1_tenop(gcoefs,dgcoefs,GalerkinMatrices,SplinesDLRintegs)
+        error_e1gdg = norm(e1gdg_true.-e1gdg)/norm(e1gdg_true)
+        @test error_e1gdg <= tolerance
+        #println("error_e1gdg = ",error_e1gdg)
 
-        c2gg = InnerProducts.compute_c2_tenop(gcoefs,gcoefs,GalerkinMatrices,SplinesDLRintegs)
-        error_c2gg = norm(c2gg)/sqrt(3*r*r)
-        @test error_c2gg <= tolerance
-        #println("error_c2gg = ",error_c2gg)
+        e2gg = InnerProducts.compute_e2_tenop(gcoefs,gcoefs,GalerkinMatrices,SplinesDLRintegs)
+        error_e2gg = norm(e2gg)/sqrt(3*r*r)
+        @test error_e2gg <= tolerance
+        #println("error_e2gg = ",error_e2gg)
 
-        c2gdg = InnerProducts.compute_c2_tenop(gcoefs,dgcoefs,GalerkinMatrices,SplinesDLRintegs)
-        error_c2gdg = norm(c2gdg_true.-c2gdg)/norm(c2gdg_true)
-        @test error_c2gdg <= tolerance
-        #println("error_c2gdg = ",error_c2gdg)
+        e2gdg = InnerProducts.compute_e2_tenop(gcoefs,dgcoefs,GalerkinMatrices,SplinesDLRintegs)
+        error_e2gdg = norm(e2gdg_true.-e2gdg)/norm(e2gdg_true)
+        @test error_e2gdg <= tolerance
+        #println("error_e2gdg = ",error_e2gdg)
 
         advections = [("off","off","off"),("ones","ones","ones"),("zeros","zeros","zeros"),
                       ("ones","zeros","zeros"),("zeros","ones","zeros"),("zeros","zeros","ones"),
                       ("ones","ones","zeros"),("ones","zeros","ones"),("zeros","ones","ones")]
-        # Append true values of c1gg, which has two axes, for each advection case along the third axis
-        c1ggs_true = zeros((3,r,r,length(advections)))
-        c1ggs_true[1,:,:,:] = [zeros((r,r));;;c0gg_true;;;zeros((r,r));;;
-                               c0gg_true;;;zeros((r,r));;;zeros((r,r));;;
-                               c0gg_true;;;c0gg_true;;;zeros((r,r))]
-        c1ggs_true[2,:,:,:] = [zeros((r,r));;;c0gg_true;;;zeros((r,r));;;
-                               zeros((r,r));;;c0gg_true;;;zeros((r,r));;;
-                               c0gg_true;;;zeros((r,r));;;c0gg_true]
-        c1ggs_true[3,:,:,:] = [zeros((r,r));;;c0gg_true;;;zeros((r,r));;;
-                               zeros((r,r));;;zeros((r,r));;;c0gg_true;;;
-                               zeros((r,r));;;c0gg_true;;;c0gg_true]
-        @assert length(advections) == size(c1ggs_true)[end]
+        # Append true values of e1gg, which has two axes, for each advection case along the third axis
+        e1ggs_true = zeros((3,r,r,length(advections)))
+        e1ggs_true[1,:,:,:] = [zeros((r,r));;;e0gg_true;;;zeros((r,r));;;
+                               e0gg_true;;;zeros((r,r));;;zeros((r,r));;;
+                               e0gg_true;;;e0gg_true;;;zeros((r,r))]
+        e1ggs_true[2,:,:,:] = [zeros((r,r));;;e0gg_true;;;zeros((r,r));;;
+                               zeros((r,r));;;e0gg_true;;;zeros((r,r));;;
+                               e0gg_true;;;zeros((r,r));;;e0gg_true]
+        e1ggs_true[3,:,:,:] = [zeros((r,r));;;e0gg_true;;;zeros((r,r));;;
+                               zeros((r,r));;;zeros((r,r));;;e0gg_true;;;
+                               zeros((r,r));;;e0gg_true;;;e0gg_true]
+        @assert length(advections) == size(e1ggs_true)[end]
         @testset "advection = $(advections[n])" for n = eachindex(advections)
             SplinesDLRintegs = mySplines.compute_dynlowrank_integrals(BSplines;advection=advections[n])
         
-            c1gg = InnerProducts.compute_c1_tenop(gcoefs,gcoefs,GalerkinMatrices,SplinesDLRintegs)
-            error_c1gg = norm(c1ggs_true[:,:,:,n].-c1gg)/sqrt(3*r*r)
-            norm_c1gg_true = norm(c1ggs_true[:,:,:,n])/sqrt(3*r*r)
-            if norm_c1gg_true > 0.0
-                error_c1gg = error_c1gg/norm_c1gg_true
+            e1gg = InnerProducts.compute_e1_tenop(gcoefs,gcoefs,GalerkinMatrices,SplinesDLRintegs)
+            error_e1gg = norm(e1ggs_true[:,:,:,n].-e1gg)/sqrt(3*r*r)
+            norm_e1gg_true = norm(e1ggs_true[:,:,:,n])/sqrt(3*r*r)
+            if norm_e1gg_true > 0.0
+                error_e1gg = error_e1gg/norm_e1gg_true
             end
-            @test error_c1gg <= tolerance
-            #println("error_c1gg = ",error_c1gg)
+            @test error_e1gg <= tolerance
+            #println("error_e1gg = ",error_e1gg)
         end
     end
 
     @testset "Landau collision term" begin
 
+        # gamm*|v|^2/2 on the tensor grid (vx,vy,vz)
         function funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64},gamm::Float64)
             vx = reshape(vx,(length(vx),1,1)); vy = reshape(vy,(1,length(vy),1)); vz = reshape(vz,(1,1,length(vz)))
             fv = 0.5*gamm*(vx.^2 .+ vy.^2 .+ vz.^2)
@@ -552,9 +557,9 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         Bvx = EvaluationMatrices.Bcomp1
         Bvy = EvaluationMatrices.Bcomp2
         Bvz = EvaluationMatrices.Bcomp3
-        Mvx = GalerkinMatrices.Mcomp1_00
-        Mvy = GalerkinMatrices.Mcomp2_00
-        Mvz = GalerkinMatrices.Mcomp3_00
+        Mvx = GalerkinMatrices.Mcomp1
+        Mvy = GalerkinMatrices.Mcomp2
+        Mvz = GalerkinMatrices.Mcomp3
         
         # The collision term is tested with f = V_{i}, phi = psi = V_{j}, where V_{i}(v) = gamm_{i}*|v|^2/2.
         # Its weak form for a test function w(v) is
@@ -574,9 +579,9 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
 
         # True values for w = V_{k}, with int(|v|^2) = 8 and int(|v|^4) = 152/15 on [-1,1]^3:
         # gamm_{i}*gamm_{j}*gamm_{k}*( int(|v|^2) - int(|v|^4)/2 )
-        collVVVVproj_true = zeros((r,r,r))
+        e5_true = zeros((r,r,r))
         for j = 1:r, i = 1:r, k = 1:r
-            collVVVVproj_true[k,i,j] = gamms[i]*gamms[j]*gamms[k]*44/15
+            e5_true[k,i,j] = gamms[i]*gamms[j]*gamms[k]*44/15
         end
 
         Vrhs = zeros((Nvx,Nvy,Nvz,r))
@@ -586,12 +591,12 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         end
         Vcoefs = mySplines.sptdm(Vrhs,Mvx,Mvy,Mvz)
         Veval = mySplines.spttm(Vcoefs,Bvx,Bvy,Bvz)
-        collVVVVrhs = InnerProducts.compute_colltermMuChi_v_tenop(Vcoefs,Vcoefs,Vcoefs,GalerkinTensors)
-        collVVVVproj = InnerProducts.compute_colltermMuChi_vproj_tenop(Vcoefs,collVVVVrhs)
-        collVVVVproj_direct = InnerProducts.compute_colltermMuChi_vproj_tenop(Vcoefs,Vcoefs,Vcoefs,GalerkinTensors)
+        CVV = InnerProducts.compute_CVV_tenop(Vcoefs,Vcoefs,Vcoefs,GalerkinTensors)
+        e5 = InnerProducts.compute_e5_tenop(Vcoefs,CVV)
+        e5_direct = InnerProducts.compute_e5_tenop(Vcoefs,Vcoefs,Vcoefs,GalerkinTensors)
 
         errors_Veval = zeros((r,))
-        errors_collVVVVrhs = zeros((r,r))
+        errors_CVV = zeros((r,r))
         for i = 1:r
                 errors_Veval[i] = sqrt(trapz((vx_eval,vy_eval,vz_eval),(Veval_true[:,:,:,i].-Veval[:,:,:,i]).^2))
                 norm_Veval_true = sqrt(trapz((vx_eval,vy_eval,vz_eval),Veval_true[:,:,:,i].^2))
@@ -602,24 +607,24 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
                 end
             for j = 1:r
                 interior_true = gamms[i]*gamms[j]*minusdivFrhs[2:end-1,2:end-1,2:end-1]
-                errors_collVVVVrhs[i,j] = norm(collVVVVrhs[2:end-1,2:end-1,2:end-1,i,j].-interior_true)/norm(interior_true)
+                errors_CVV[i,j] = norm(CVV[2:end-1,2:end-1,2:end-1,i,j].-interior_true)/norm(interior_true)
             end
         end
         error_Veval = sum(errors_Veval)/sqrt(r)
         @test error_Veval <= tolerance
         #println("error_Veval = ",error_Veval)
         
-        error_collVVVVrhs = sum(errors_collVVVVrhs)/sqrt(r*r)
-        @test error_collVVVVrhs <= tolerance
-        #println("error_collVVVVrhs = ",error_collVVVVrhs)
+        error_CVV = sum(errors_CVV)/sqrt(r*r)
+        @test error_CVV <= tolerance
+        #println("error_CVV = ",error_CVV)
         
-        error_collVVVVproj = norm(collVVVVproj_true.-collVVVVproj)/norm(collVVVVproj_true)
-        @test error_collVVVVproj <= tolerance
-        #println("error_collVVVVproj = ",error_collVVVVproj)
+        error_e5 = norm(e5_true.-e5)/norm(e5_true)
+        @test error_e5 <= tolerance
+        #println("error_e5 = ",error_e5)
 
-        error_collVVVVproj_direct = norm(collVVVVproj_true.-collVVVVproj_direct)/norm(collVVVVproj_true)
-        @test error_collVVVVproj_direct <= tolerance
-        #println("error_collVVVVproj_direct = ",error_collVVVVproj_direct)
+        error_e5_direct = norm(e5_true.-e5_direct)/norm(e5_true)
+        @test error_e5_direct <= tolerance
+        #println("error_e5_direct = ",error_e5_direct)
 
     end
 end

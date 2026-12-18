@@ -5,74 +5,82 @@ module Coefficients
 	using ..InnerProducts
 	using ..TensorOperations
 
-	function compute_rho(fMu::Structs.fSVD1D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals1D)
+	# Integral ∫f dv = Σ_{i1,i2} X_{i1} S_{i1,i2} ∫V_{i2} dv in 1D, size (Nx,1), see compute_rho_tenop
+	function compute_rho(f::Structs.fSVD1D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals1D)
 
-		SMu = fMu.S; XMu = fMu.X; VMucoefs = fMu.Vcoefs
-		b0 = SplinesDLRintegs_v.b0
+		S = f.S; X = f.X; Vcoefs = f.Vcoefs
+		intB = SplinesDLRintegs_v.intB
 
-		rhoMu = XMu*SMu*(b0*VMucoefs)' # shape (N,1)
-		return rhoMu
+		rho = X*S*(intB*Vcoefs)' # shape (N,1)
+		return rho
 	end
 
-	function compute_rho_tenop(fMu::Structs.fSVD3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D)
+	# Integral ∫f dv = Σ_{i1,i2} X_{i1} S_{i1,i2} ∫V_{i2} dv on the grid in x, size (Nx,Ny,Nz,1) (sec:discrete_x). The integrals
+	# intV = ∫V_{i2} dv are computed from the 1D integrals of the B-splines (eq:rho_vintegral)
+	function compute_rho_tenop(f::Structs.fSVD3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D)
 
-		SMu = fMu.S; XMu = fMu.X; VMucoefs = fMu.Vcoefs
-		b0vx = SplinesDLRintegs_v.b0comp1
-		b0vy = SplinesDLRintegs_v.b0comp2
-		b0vz = SplinesDLRintegs_v.b0comp3
-
-		TensorOperations.@tensor begin
-			e3Mu[m1,m2,m3,i2] := VMucoefs[n1,n2,n3,i2] * b0vx[m1,n1] * b0vy[m2,n2] * b0vz[m3,n3] # shape (1,1,1,rv)
-		end
-		e3Mu = dropdims(e3Mu,dims=(1,2)) # shape (1,rv)
+		S = f.S; X = f.X; Vcoefs = f.Vcoefs
+		intBvx = SplinesDLRintegs_v.intBcomp1
+		intBvy = SplinesDLRintegs_v.intBcomp2
+		intBvz = SplinesDLRintegs_v.intBcomp3
 
 		TensorOperations.@tensor begin
-			rhoMu[n1,n2,n3,m] := XMu[n1,n2,n3,i1] * (SMu[i1,i2]*e3Mu[m,i2]) # shape (Nx,Ny,Nz,1)
+			intV[q1,q2,q3,i2] := Vcoefs[l1,l2,l3,i2] * intBvx[q1,l1] * intBvy[q2,l2] * intBvz[q3,l3] # shape (1,1,1,r)
+		end
+		intV = dropdims(intV,dims=(1,2)) # shape (1,r)
+
+		TensorOperations.@tensor begin
+			rho[m1,m2,m3,q] := X[m1,m2,m3,i1] * (S[i1,i2]*intV[q,i2]) # shape (Nx,Ny,Nz,1)
 		end
 
-		return rhoMu
+		return rho
 	end
 
-	function compute_f0(fMu::Structs.fSVD1D,SplinesDLRintegs_vMu::mySplines.DynamicalLowRankIntegrals1D,
+	# Electric field E in 1D, size (Nx,1), see compute_E_tenop
+	function compute_E(f::Structs.fSVD1D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals1D,
 						FourierCoefsPoisson::Fourier.FourierCoefsPoiss1D;advection="off"::String)
 
-		Nx = fMu.Nx; kapMu = fMu.kap; kapNu = -kapMu
+		Nx = f.Nx; kappa = f.kap; kappa_background = -kappa
 
 		advection = lowercase(advection)
 		if advection == "off"
-			rhoMu = Coefficients.compute_rho(fMu,SplinesDLRintegs_vMu)
-			rhoNu = ones((Nx,1))
-			rho = kapMu*rhoMu .+ kapNu*rhoNu
-			f0 = Fourier.solve_poisson(rho,FourierCoefsPoisson)
+			rho_f = Coefficients.compute_rho(f,SplinesDLRintegs_v)
+			rho_background = ones((Nx,1))
+			rho = kappa*rho_f .+ kappa_background*rho_background
+			E = Fourier.solve_poisson(rho,FourierCoefsPoisson)
 		elseif advection == "ones"
-			f0 = ones((Nx,1))
+			E = ones((Nx,1))
 		elseif advection == "zeros"
-			f0 = zeros((Nx,1))
+			E = zeros((Nx,1))
 		else
 			error("[ERROR] Invalid flag: advection = $(advection). \nAccepted values are 'off', 'ones', or zeros'.")
 		end
 
-		return f0		
+		return E		
 	end
 
-	function compute_f0_tenop(fMu::Structs.fSVD3D,SplinesDLRintegs_vMu::mySplines.DynamicalLowRankIntegrals3D,
+	# Electric field E = -∇_x u of f, size (3,Nx,Ny,Nz,1), where u solves the Poisson equation -Δ_x u = κ ∫f dv - κ
+	# (eq:vlaspoisfokkplanck_normalized, where κ = -1). The last term is the constant background of opposite charge.
+	# For the advection tests, E can be replaced in each direction by 1 ("ones") or 0 ("zeros"); the default "off" gives the
+	# electric field of the VPFP equation
+	function compute_E_tenop(f::Structs.fSVD3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D,
 							  FourierCoefsPoisson::Fourier.FourierCoefsPoiss3D;advection=("off","off","off")::NTuple{3,String})
 
-		Nx = fMu.Nx; Ny = fMu.Ny; Nz = fMu.Nz
-		kapMu = fMu.kap; kapNu = -kapMu
+		Nx = f.Nx; Ny = f.Ny; Nz = f.Nz
+		kappa = f.kap; kappa_background = -kappa
 
 		advection = lowercase.(advection)
 		oneszeros_check(string::String) = (string == "ones") || (string == "zeros")
 		if advection == ("off","off","off")
-			rhoMu = Coefficients.compute_rho_tenop(fMu,SplinesDLRintegs_vMu)
-			rhoNu = ones((Nx,Ny,Nz,1))
-			rho = kapMu*rhoMu .+ kapNu*rhoNu
-			f0 = Fourier.solve_poisson(rho,FourierCoefsPoisson)
+			rho_f = Coefficients.compute_rho_tenop(f,SplinesDLRintegs_v)
+			rho_background = ones((Nx,Ny,Nz,1))
+			rho = kappa*rho_f .+ kappa_background*rho_background
+			E = Fourier.solve_poisson(rho,FourierCoefsPoisson)
 		elseif all(oneszeros_check,advection) == true
-			f0 = zeros((3,Nx,Ny,Nz,1))
+			E = zeros((3,Nx,Ny,Nz,1))
 			for q = [1,2,3]
 				if advection[q] == "ones"
-					f0[q,:,:,:,:] .= 1.0
+					E[q,:,:,:,:] .= 1.0
 				end
 			end
 		else
@@ -81,39 +89,46 @@ module Coefficients
 			2. 3-tuples consisting of either 'ones' and/or 'zeros' as entries")
 		end
 
-		return f0		
+		return E		
 	end
 
-	function compute_g4_tenop(XMu::Array{Float64,4},XChi::Array{Float64,4},e11Mu_Chi::Array{Float64,3},SMu::Matrix{Float64},SChi::Matrix{Float64})
-		(N1,N2,N3,rMu) = size(XMu)
-		g4Mu_Chi = zeros(N1,N2,N3,rMu)
+	# Collision term in the K-step, g1_{i2'} = Σ_{i2,j2} K_{i2} K_{j2} <V_{i2'},C[V_{i2},V_{j2}]> with K_{i2} = Σ_{i1} X_{i1} S_{i1,i2}
+	# (eq:K-equations), size (Nx,Ny,Nz,r). (X1,S1) belong to the first argument of C, (X2,S2) to the Rosenbluth potentials
+	function compute_g1_tenop(X1::Array{Float64,4},X2::Array{Float64,4},e5::Array{Float64,3},S1::Matrix{Float64},S2::Matrix{Float64})
+		(N1,N2,N3,r) = size(X1)
+		g1 = zeros(N1,N2,N3,r)
 
-		TensorOperations.@tensor SSe11Mu_Chi[k2,i1,j1] := (e11Mu_Chi[k2,i2,j2]*SMu[i1,i2]) * SChi[j1,j2]
-		for i1 = 1:rMu
-    		TensorOperations.@tensor result[n1,n2,n3,k2] := (XMu[:,:,:,i1].*XChi)[n1,n2,n3,j1] * SSe11Mu_Chi[:,i1,:][k2,j1]
-    		g4Mu_Chi = g4Mu_Chi + result  # shape (Nx,Ny,Nz,rvMu)
+		TensorOperations.@tensor SSe5[ip2,i1,j1] := (e5[ip2,i2,j2]*S1[i1,i2]) * S2[j1,j2]
+		for i1 = 1:r
+			TensorOperations.@tensor result[m1,m2,m3,ip2] := (X1[:,:,:,i1].*X2)[m1,m2,m3,j1] * SSe5[:,i1,:][ip2,j1]
+			g1 = g1 + result  # shape (Nx,Ny,Nz,r)
 		end
 
-		return g4Mu_Chi
+		return g1
 	end
 
-	function compute_g5_tenop(e10Mu_Chi::Array{Float64,5},e9Mu_Chi::Array{Float64,3},SMu::Matrix{Float64},SChi::Matrix{Float64})
+	# Collision term in the L-step, g2_{i1'} = Σ_{i1,j1} <X_{i1'},X_{i1} X_{j1}> C[L_{i1},L_{j1}] with L_{i1} = Σ_{i2} S_{i1,i2} V_{i2}
+	# (eq:L-equations), projected onto the B-splines as in eq:L-equations2, size (Nvx,Nvy,Nvz,r). C is bilinear, so that C[L,L]
+	# is computed from CVV = C[V,V], which contains the minus sign in front of the collision term in eq:L-equations2
+	function compute_g2_tenop(CVV::Array{Float64,5},e6::Array{Float64,3},S1::Matrix{Float64},S2::Matrix{Float64})
 
 		TensorOperations.@tensor begin
-			g5Mu_Chi[n1,n2,n3,k1] := ( (e9Mu_Chi[k1,i1,j1]*SMu[i1,i2]) * SChi[j1,j2] ) *
-									  e10Mu_Chi[n1,n2,n3,i2,j2] # shape (Nvx,Nvy,Nvz,rxMu)
+			g2[lp1,lp2,lp3,ip1] := ( (e6[ip1,i1,j1]*S1[i1,i2]) * S2[j1,j2] ) *
+								   CVV[lp1,lp2,lp3,i2,j2] # shape (Nvx,Nvy,Nvz,r)
 		end
 
-		return g5Mu_Chi
+		return g2
 	end
 
-	function compute_g6_tenop(SMu::Matrix{Float64},SChi::Matrix{Float64},e9Mu_Chi::Array{Float64,3},e11Mu_Chi::Array{Float64,3})
+	# Collision term in the S-step (eq:S-equations), size (r,r):
+	# g3_{i1',i2'} = Σ_{i1,i2,j1,j2} S_{i1,i2} S_{j1,j2} <X_{i1'},X_{i1} X_{j1}> <V_{i2'},C[V_{i2},V_{j2}]>
+	function compute_g3_tenop(S1::Matrix{Float64},S2::Matrix{Float64},e6::Array{Float64,3},e5::Array{Float64,3})
 
 		TensorOperations.@tensor begin
-			g6Mu_Chi[k1,k2] := ( (e9Mu_Chi[k1,i1,j1]*SMu[i1,i2]) * SChi[j1,j2] ) *
-								e11Mu_Chi[k2,i2,j2] # shape (rxMu,rvMu)
+			g3[ip1,ip2] := ( (e6[ip1,i1,j1]*S1[i1,i2]) * S2[j1,j2] ) *
+						   e5[ip2,i2,j2] # shape (r,r)
 		end
 
-		return g6Mu_Chi
+		return g3
 	end
 end
