@@ -19,7 +19,10 @@ The plotting scripts use PyPlot (matplotlib), and PlotlyJS for the isosurfaces. 
 
 ```
 ├── MatrixBUG3D_gFP_script.jl                          main script: VPFP simulations
-├── MatrixBUG3D_gFP_script_examine_output*.jl          load the simulation results and draw the figures
+├── MatrixBUG3D_gFP_script_extract_plotdata.jl         extracts the plotted values from the simulation results
+├── MatrixBUG3D_gFP_script_examine_output_*.jl         draw the figures from the extracted values
+├── MatrixBUG3D_gFP_script_examine_output.jl           loads all results of a single run
+├── plotdata/                                          extracted values of the simulations in the paper
 ├── boundarytensors3D_bsplines.jl                      boundary tensors for the simulations
 ├── MatrixBUG3D_gFP_script_generate_timesteps.jl, run_script_cluster.sh, submit_job.sh    SLURM jobs
 ├── splines.jl, fourier.jl, twoparticle3D.jl, ...      solver modules, see below
@@ -48,15 +51,17 @@ The solver consists of modules that the scripts load with `include`. They build 
 
 ## Workflow: from the simulation to the figures
 
+The values shown in the figures are stored in `plotdata/`, so that **the figures can be drawn without running any simulation**
+(step 4). The complete workflow is:
+
 ```
-boundarytensors3D_bsplines.jl  →  MatrixBUG3D_gFP_script.jl  →  ..._examine_output_*.jl
-      BOUNDARYTENSOR_DIR                     SAVEDDATA_DIR                    FIGURES_DIR
- (saveddata/boundarytensors)                 (saveddata)                        (figs)
+boundarytensors3D_bsplines.jl  →  MatrixBUG3D_gFP_script.jl  →  ..._extract_plotdata.jl  →  ..._examine_output_*.jl
+      BOUNDARYTENSOR_DIR                SAVEDDATA_DIR                PLOTDATA_DIR               FIGURES_DIR
+ (saveddata/boundarytensors)             (saveddata)                  (plotdata)                  (figs)
 ```
 
-The environment variables set the directories through which the steps exchange data; the defaults are in brackets. The
-simulation results are too large for this repository. If you already have them, set `SAVEDDATA_DIR` to their directory and go
-straight to step 3.
+The environment variables set the directories to which the steps write and from which the next step reads; the defaults are in
+brackets. The complete simulation results are too large for this repository.
 
 **1. Boundary tensors.** The boundary values of the Rosenbluth potentials require precomputed tensors for each B-spline order
 $k$ and number of B-splines $N_v$:
@@ -102,21 +107,48 @@ julia MatrixBUG3D_gFP_script_generate_timesteps.jl   # writes the ranges of time
 ./run_script_cluster.sh submit_job.sh job.sh MatrixBUG3D_gFP_script.jl Ns.txt   # one job per range
 ```
 
-**3. Figures.** Run the script of the experiment, e.g.
+**3. Extraction of the plotted values.** The figures show the results only at certain time steps. The following command extracts
+these values for one of the experiments `equil_Nvs`, `equil_orders`, `linlan`, `2stream`, or for all of them if none is given:
 
 ```bash
-SAVEDDATA_DIR=<results> julia --project=. MatrixBUG3D_gFP_script_examine_output_linlan.jl
+SAVEDDATA_DIR=<results> PLOTDATA_DIR=<plotdata> julia --project=. MatrixBUG3D_gFP_script_extract_plotdata.jl [<experiment>]
 ```
 
-The scripts find the runs by their folder names and stop with an error message if one is missing. To look at a single run,
-use `MatrixBUG3D_gFP_script_examine_output.jl` in an interactive session: it loads all results of the run whose parameters
-are set at its top, but does not plot anything.
+The script finds the runs by their folder names and stops with an error message if one is missing. Without `PLOTDATA_DIR`, it
+overwrites the values in `plotdata/`.
+
+**4. Figures.** Run the script of the experiment, e.g.
+
+```bash
+julia --project=. MatrixBUG3D_gFP_script_examine_output_linlan.jl
+```
+
+It reads `plotdata/linlan.jld` and saves the figures in `figs/`. The files in `plotdata/` are in the HDF5 format, which other
+programs can read as well (in Python, the order of the dimensions is reversed). They contain:
+
+| Name | Content |
+|---|---|
+| `Nvs`/`Nv`, `splineorders`/`splineorder`, `knudsInvs` | parameters of the runs; one column (last dimension) of the arrays below per run |
+| `t`, `massdiff`, `rank` | times (every 50th time step, equilibrium: every 100th), change of the mass, and rank |
+| `equilerror` | equilibrium: distance to the equilibrium state in the maximum norm, at the times `t` |
+| `L2diff`, `n` | Landau damping: $\|f(t_n)-f(t_{n-1})\|$ and the time steps $n$ |
+| `energy`, `t_energy` | Landau damping, two-stream: electric energy at every time step |
+| `f`, `t_f`, `v` | equilibrium: projection of $f$ onto $\mathbf{v}$ for the largest $N_v$, at the times `t_f` |
+| `f`, `t_f`, `x`, `Lx`, `v` | two-stream: projection of $f$ onto $(x,v_x)$; `Lx` is the length of the domain |
+| `fdiff`, `t_fdiff`, `x`, `Lx`, `v` | Landau damping: projection of $f-f_0$ onto $(x,v_x)$ |
+
+In rare cases, the image export of PlotlyJS prints the message "File failed to load: /extensions/MathZoom.js" into an isosurface
+figure of `equil_Nvs`. Running the script again solves this.
+
+To look at a single run, use `MatrixBUG3D_gFP_script_examine_output.jl` in an interactive session: it loads all results of the
+run whose parameters are set at its top, but does not plot anything.
 
 ## Reproducing the results
 
 ### VPFP simulations
 
-Each row of the table is drawn by one script and requires one run of the main script per listed combination. All runs use
+Each row of the table is drawn by one script from the values in `plotdata/`. To compute these values again, one run of the main
+script is required per listed combination, followed by the extraction (step 3). All runs use
 `v_max = 8`, $N_x = 32$ and `cg_tol = 1e-5`; the final time, time step and `truncsvd_tol` are set by the test case. Set the number
 of knots in the script to $N_v - k + 2$.
 

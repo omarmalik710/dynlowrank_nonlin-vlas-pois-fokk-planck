@@ -4,6 +4,7 @@ results_local/
 # Figures drawn from the simulation results
 /figs/
 *.jld
+!/plotdata/*.jld
 *.bin
 *.bin.tmp
 # SLURM jobs
