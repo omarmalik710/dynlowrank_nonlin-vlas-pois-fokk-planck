@@ -179,7 +179,7 @@ function extract_linlan()
 end
 
 ### Experiment 3 (two-stream instability) ###
-# Required runs: testcase = 4, splineorder = 3 with 29 knots, knudsInv = 0, pi, 2*pi, 4*pi.
+# Required runs: testcase = 2, splineorder = 3 with 29 knots, knudsInv = 0, pi, 2*pi, 4*pi.
 # The plots end at t = 35, so that the runs need at least 3500 of the 4000 time steps
 function extract_2stream()
     splineorder = 3

@@ -130,9 +130,7 @@ save_interval = 50 # number of time steps after which the results are saved
 ### Test cases ###
 # 0: relaxation of a sum of two gaussians to equilibrium (Experiment 1)
 # 1: linear Landau damping (Experiment 2)
-# 2: non-linear Landau damping
-# 3: two-stream instability
-# 4: two-stream instability in v_x and v_y (Experiment 3)
+# 2: two-stream instability in v_x and v_y (Experiment 3)
 testcase = 1
 if testcase == 0
     testname = "equilibrium"
@@ -176,44 +174,6 @@ elseif testcase == 1
     funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv1(vx,vy,vz,mMu)
 
 elseif testcase == 2
-    testname = "nonlinear-landau-damping"
-    truncsvd_tol = 1e-6
-    time_final = 40
-    dt_approx = 0.005
-    Nt = Int64(ceil(time_final/dt_approx))
-    dt = time_final/Nt
-
-    mMu = 1.0; kapMu = -1; aMu = 0.5; bMu = aMu; cMu = aMu; alphaMu = 0.5; betaMu = 0.0; gammaMu = 0.0;
-
-    x_min = 0.0; x_max = 2*pi/aMu
-    y_min = 0.0; y_max = 2*pi/bMu
-    z_min = 0.0; z_max = 2*pi/cMu
-
-    xdomain = Initialize.init_domain_period(x_min,x_max,Nx,y_min,y_max,Ny,z_min,z_max,Nz)
-
-    funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alphaMu,betaMu,gammaMu,aMu,bMu,cMu)
-    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv1(vx,vy,vz,mMu)
-
-elseif testcase == 3
-    testname = "two-stream-instability"
-    truncsvd_tol = 1e-6
-    time_final = 40
-    dt_approx = 0.01
-    Nt = Int64(ceil(time_final/dt_approx))
-    dt = time_final/Nt
-
-    mMu = 1.0; kapMu = -1; aMu = 0.5; bMu = aMu; cMu = aMu; alphaMu = 0.05; betaMu = 0.0; gammaMu = 0.0;
-
-    x_min = 0.0; x_max = 2*pi/aMu
-    y_min = 0.0; y_max = 2*pi/bMu
-    z_min = 0.0; z_max = 2*pi/cMu
-
-    xdomain = Initialize.init_domain_period(x_min,x_max,Nx,y_min,y_max,Ny,z_min,z_max,Nz)
-
-    funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alphaMu,betaMu,gammaMu,aMu,bMu,cMu)
-    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv2(vx,vy,vz,mMu)
-
-elseif testcase == 4
     testname = "two-stream-instability_einkemmer2D"
     truncsvd_tol = 1e-5
     time_final = 40
@@ -234,7 +194,7 @@ elseif testcase == 4
     funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv3(vx,vy,vz,ux,uy,uz,mMu)
 
 else
-    println("Please choose a test case from 0 to 4. Current value = $(testcase)") 
+    println("Please choose a test case from 0 to 2. Current value = $(testcase)") 
     exit()
 end
 

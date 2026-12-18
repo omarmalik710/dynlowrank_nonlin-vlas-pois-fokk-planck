@@ -254,20 +254,6 @@ module Initialize
         return fv
     end
 
-    function compute_fv2(vx::Vector{N},vy::Vector{N},vz::Vector{N},m::Real) where N <: Real
-
-        Nvx = length(vx)
-        Nvy = length(vy)
-        Nvz = length(vz)
-
-        vx = reshape(vx,(Nvx,1,1))
-        vy = reshape(vy,(1,Nvy,1))
-        vz = reshape(vz,(1,1,Nvz))
-
-        fv = (m/(12*sqrt(2)*pi^(1.5))) * exp.(-0.5*m*vx.^2).*(1 .+ 5*vx.^2) .* exp.(-0.5*m*(vy.^2 .+ vz.^2))
-        return fv
-    end
-
     function compute_fv3(vx::Vector{N},vy::Vector{N},vz::Vector{N},
                          ux::Real,uy::Real,uz::Real,m::Real) where N <: Real
 

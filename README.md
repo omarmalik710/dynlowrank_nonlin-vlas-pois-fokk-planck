@@ -157,7 +157,7 @@ of knots in the script to $N_v - k + 2$.
 | 1. Equilibrium, various $N_v$ | `testcase = 0`, `knudsInv = 4*pi`, $k = 3$, $N_v = 20, 30, 60$ (19, 29, 59 knots) | `equil_Nvs` | distance to equilibrium, mass, rank; isosurfaces of $f$ for $N_v = 60$ |
 | 1. Equilibrium, various $k$ | `testcase = 0`, `knudsInv = 4*pi`, $N_v = 30$, $k = 3, 4, 5, 6$ (29, 28, 27, 26 knots) | `equil_orders` | distance to equilibrium, mass, rank |
 | 2. Linear Landau damping | `testcase = 1`, $k = 3$: `knudsInv = 0` with $N_v = 60$ (59 knots); `4*pi` and `8*pi` with $N_v = 30$ (29 knots) | `linlan` | electric energy, $\|f(t_n)-f(t_{n-1})\|$, mass, rank; $f-f_0$ in $(x,v_x)$ |
-| 3. Two-stream instability | `testcase = 4`, $k = 3$, $N_v = 30$ (29 knots), `knudsInv = 0`, `pi`, `2*pi`, `4*pi` | `2stream` | electric energy, mass, rank; $f$ in $(x,v_x)$ |
+| 3. Two-stream instability | `testcase = 2`, $k = 3$, $N_v = 30$ (29 knots), `knudsInv = 0`, `pi`, `2*pi`, `4*pi` | `2stream` | electric energy, mass, rank; $f$ in $(x,v_x)$ |
 
 `knudsInv` is $4\pi/\mathrm{Kn}$, see [below](#normalization-of-the-rosenbluth-potentials). The file names of the Landau damping
 figures contain `Nv30`, although the run without collisions uses $N_v = 60$.
