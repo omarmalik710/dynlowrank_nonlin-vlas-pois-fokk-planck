@@ -1,0 +1,14 @@
+# Precomputed boundary tensors and simulation output
+saveddata/
+results_local/
+# Figures drawn from the simulation results
+/figs/
+*.jld
+*.bin
+*.bin.tmp
+# SLURM jobs
+Ns.txt
+*.out
+*.log
+rosenbluth_convergence/results/logs/
+bandedtensor_study/results/cluster/

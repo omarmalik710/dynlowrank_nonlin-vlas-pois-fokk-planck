@@ -1,0 +1,5 @@
+[deps]
+BSplineKit = "093aae92-e908-43d7-9660-e50ee39d5a0a"
+BenchmarkTools = "6e4b80f9-dd63-53aa-95a3-0cdb28fa8baf"
+PyPlot = "d330b81b-6aea-500a-939a-2ce795aea3ee"
+TensorOperations = "6aa20fa7-93e2-5fca-9bc0-fbd0db3c71a2"

@@ -1,7 +1,9 @@
 using JLD
 
-Nt = 8000
-timestep_size = 2000
+# Nt = time_final/dt of the test case in MatrixBUG3D_gFP_script.jl: 12500 (equilibrium), 2000 (linear Landau
+# damping) or 4000 (two-stream instability)
+Nt = 2000
+timestep_size = 500 # number of time steps per job
 @assert timestep_size <= Nt
 
 Nstart_first = 1
@@ -31,6 +33,6 @@ end
 Ns = join(Ns," ")
 
 println(Ns)
-open("./twoparticle3D/Ns.txt","w") do file
+open("./Ns.txt","w") do file
     write(file,Ns)
 end

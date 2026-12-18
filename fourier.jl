@@ -11,6 +11,15 @@ module Fourier
 	    fcoefs_deriv_comp3::Vector{ComplexF64}
 	end
 
+	struct FourierCoefsHess3D
+	    fcoefs_hess_comp11::Vector{ComplexF64}
+	    fcoefs_hess_comp12::Matrix{ComplexF64}
+	    fcoefs_hess_comp13::Matrix{ComplexF64}
+	    fcoefs_hess_comp22::Vector{ComplexF64}
+	    fcoefs_hess_comp23::Matrix{ComplexF64}
+	    fcoefs_hess_comp33::Vector{ComplexF64}
+	end
+
 	struct FourierCoefsPoiss1D
 	    kSqInv::Vector{Float64}
 	    fcoefs_poisson::Vector{ComplexF64}
@@ -24,7 +33,6 @@ module Fourier
 	end
 
 	FourierCoefsGrad = Union{FourierCoefsGrad1D,FourierCoefsGrad3D}
-	FourierCoefsPoiss = Union{FourierCoefsPoiss1D,FourierCoefsPoiss3D}
 
     function init_fouriercoefs(Domain::Structs.xDomain)
 		FourierCoefsGradient = init_gradient(Domain)
@@ -61,6 +69,38 @@ module Fourier
 
         FourierCoefsGradient = FourierCoefsGrad3D(fcoefs_deriv_comp1,fcoefs_deriv_comp2,fcoefs_deriv_comp3)
 		return FourierCoefsGradient
+	end
+
+	function _init_hessian(N::Int64,L::Float64)
+        fcoefs_deriv = (2*pi/L).*[0; 1:N/2-1; -N/2:-1]
+		return fcoefs_deriv
+	end
+
+	function init_hessian(Domain::Structs.xDomain1D)
+        N = Domain.N
+        L = Domain.L
+        fcoefs_deriv = _init_hessian(N,L)
+		fcoefs_hess = -fcoefs_deriv.*fcoefs_deriv
+		return fcoefs_hess
+	end
+
+	function init_hessian(Domain::Structs.xDomain3D)
+        N1 = Domain.Ncomp1; N2 = Domain.Ncomp2; N3 = Domain.Ncomp3
+        L1 = Domain.Lcomp1; L2 = Domain.Lcomp2; L3 = Domain.Lcomp3
+
+        fcoefs_deriv_comp1 = _init_hessian(N1,L1)
+        fcoefs_deriv_comp2 = _init_hessian(N2,L2)
+        fcoefs_deriv_comp3 = _init_hessian(N3,L3)
+
+		fcoefs_hess_comp11 = -fcoefs_deriv_comp1.*fcoefs_deriv_comp1
+		fcoefs_hess_comp12 = -fcoefs_deriv_comp1*transpose(fcoefs_deriv_comp2)
+		fcoefs_hess_comp13 = -fcoefs_deriv_comp1*transpose(fcoefs_deriv_comp3)
+		fcoefs_hess_comp22 = -fcoefs_deriv_comp2.*fcoefs_deriv_comp2
+		fcoefs_hess_comp23 = -fcoefs_deriv_comp2*transpose(fcoefs_deriv_comp3)
+		fcoefs_hess_comp33 = -fcoefs_deriv_comp3.*fcoefs_deriv_comp3
+
+		FourierCoefsHessian = FourierCoefsHess3D(fcoefs_hess_comp11,fcoefs_hess_comp12,fcoefs_hess_comp13,fcoefs_hess_comp22,fcoefs_hess_comp23,fcoefs_hess_comp33) 
+		return FourierCoefsHessian
 	end
 
     function _init_poisson(N::Int64,L::Float64)
@@ -179,6 +219,38 @@ module Fourier
     	return gradU
     end
 
+	function compute_hess(U::Matrix{Float64},fcoefs_hess::Vector{Float64})
+		fftdim = 1
+		hessU = real(ifft(fcoefs_hess.*fft(U,fftdim),fftdim))
+		return hessU
+	end
+
+	function compute_hess(U::Array{Float64,4},FourierCoefsHess::Fourier.FourierCoefsHess3D)
+
+		(N1,N2,N3,r) = size(U)
+		hessU = zeros((3,3,N1,N2,N3,r))
+
+		fcoefs_hess_comp11 = reshape(FourierCoefsHess.fcoefs_hess_comp11,(N1,1,1))
+		fcoefs_hess_comp12 = reshape(FourierCoefsHess.fcoefs_hess_comp12,(N1,N2,1))
+		fcoefs_hess_comp13 = reshape(FourierCoefsHess.fcoefs_hess_comp13,(N1,1,N3))
+		fcoefs_hess_comp22 = reshape(FourierCoefsHess.fcoefs_hess_comp22,(1,N2,1))
+		fcoefs_hess_comp23 = reshape(FourierCoefsHess.fcoefs_hess_comp23,(1,N2,N3))
+		fcoefs_hess_comp33 = reshape(FourierCoefsHess.fcoefs_hess_comp33,(1,1,N3))
+
+		fftdim11 = (1); fftdim12 = (1,2); fftdim13 = (1,3); fftdim22 = (2); fftdim23 = (2,3); fftdim33 = (3)
+		hessU[1,1,:,:,:,:] .= real(ifft(fcoefs_hess_comp11.*fft(U,fftdim11),fftdim11))
+		hessU[1,2,:,:,:,:] .= real(ifft(fcoefs_hess_comp12.*fft(U,fftdim12),fftdim12))
+		hessU[1,3,:,:,:,:] .= real(ifft(fcoefs_hess_comp13.*fft(U,fftdim13),fftdim13))
+		hessU[2,2,:,:,:,:] .= real(ifft(fcoefs_hess_comp22.*fft(U,fftdim22),fftdim22))
+		hessU[2,3,:,:,:,:] .= real(ifft(fcoefs_hess_comp23.*fft(U,fftdim23),fftdim23))
+		hessU[3,3,:,:,:,:] .= real(ifft(fcoefs_hess_comp33.*fft(U,fftdim33),fftdim33))
+		hessU[2,1,:,:,:,:] .= hessU[1,2,:,:,:,:]
+		hessU[3,1,:,:,:,:] .= hessU[1,3,:,:,:,:]
+		hessU[3,2,:,:,:,:] .= hessU[2,3,:,:,:,:]
+			
+		return hessU
+	end
+
     function solve_poisson(rho::Matrix{Float64},FourierCoefsPoisson::FourierCoefsPoiss1D)
 
     	fcoefs_poisson = FourierCoefsPoisson.fcoefs_poisson
@@ -227,5 +299,4 @@ module Fourier
 
 	    return phi
 	end
-
 end

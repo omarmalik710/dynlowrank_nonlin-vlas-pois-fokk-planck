@@ -14,17 +14,16 @@ using FFTW
 using BenchmarkTools
 using CPUTime
 using JLD
-include("splines.jl")
-include("structs.jl")
-include("fourier.jl")
-include("derivatives.jl")
-include("innerproducts.jl")
-include("coefficients.jl")
-include("helperfuncs.jl")
-include("initialize.jl")
-include("integrators.jl")
-include("inhomodirichlet.jl")
-include("twoparticle3D.jl")
+include("./splines.jl")
+include("./structs.jl")
+include("./fourier.jl")
+include("./innerproducts.jl")
+include("./coefficients.jl")
+include("./helperfuncs.jl")
+include("./initialize.jl")
+include("./integrators.jl")
+include("./inhomodirichlet.jl")
+include("./twoparticle3D.jl")
 
 function compute_vprojection(fMu::Structs.fSVD3D,xdomain::Structs.xDomain3D)
     XMu = fMu.X; VMucoefs = fMu.Vcoefs; SMu = fMu.S; phiMucoefs = fMu.phicoefs; psiMucoefs = fMu.psicoefs
@@ -68,17 +67,20 @@ splineorder_vx = splineorder
 splineorder_vy = splineorder
 splineorder_vz = splineorder
 rMu = 2
-knudsInv = 0.0
+cg_tol = 1e-5
+knudsInv = 0.0 # 4π/Kn, as in MatrixBUG3D_gFP_script.jl (must match the run to be examined)
 
 ### Test cases ###
-# 0: Sum of two gaussians
-# 1: linear Landau damping
+# 0: relaxation of a sum of two gaussians to equilibrium (Experiment 1)
+# 1: linear Landau damping (Experiment 2)
 # 2: non-linear Landau damping
 # 3: two-stream instability
+# 4: two-stream instability in v_x and v_y (Experiment 3)
 testcase = 0
 if testcase == 0
     testname = "equilibrium"
-    time_final = 80
+    truncsvd_tol = 1e-6
+    time_final = 250
     dt_approx = 0.02
     Nt = Int64(ceil(time_final/dt_approx))
     dt = time_final/Nt
@@ -98,13 +100,14 @@ if testcase == 0
     funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = 0.5*(Initialize.compute_fv1(vx.-u1x,vy.-u1y,vz.-u1z,mMu) .+ Initialize.compute_fv1(vx.-u2x,vy.-u2y,vz.-u2z,mMu))
 
 elseif testcase == 1
-    testname = "linear-landau-damping"
+    testname = "linear-landau-damping3D"
+    truncsvd_tol = 1e-5
     time_final = 10
     dt_approx = 0.005
     Nt = Int64(ceil(time_final/dt_approx))
     dt = time_final/Nt
 
-    mMu = 1.0; kapMu = -1; aMu = 1.0; bMu = aMu; cMu = aMu; alphaMu = 0.01; betaMu = 0.0; gammaMu = 0.0;
+    mMu = 1.0; kapMu = -1; aMu = 1.0; bMu = aMu; cMu = aMu; alphaMu = 0.01; betaMu = alphaMu; gammaMu = alphaMu;
 
     x_min = 0.0; x_max = 2*pi/aMu
     y_min = 0.0; y_max = 2*pi/bMu
@@ -117,6 +120,7 @@ elseif testcase == 1
 
 elseif testcase == 2
     testname = "nonlinear-landau-damping"
+    truncsvd_tol = 1e-6
     time_final = 20
     dt_approx = 0.001
     Nt = Int64(ceil(time_final/dt_approx))
@@ -135,6 +139,7 @@ elseif testcase == 2
 
 elseif testcase == 3
     testname = "two-stream-instability"
+    truncsvd_tol = 1e-6
     time_final = 40
     dt_approx = 0.01
     Nt = Int64(ceil(time_final/dt_approx))
@@ -151,8 +156,28 @@ elseif testcase == 3
     funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alphaMu,betaMu,gammaMu,aMu,bMu,cMu)
     funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv2(vx,vy,vz,mMu)
 
+elseif testcase == 4
+    testname = "two-stream-instability_einkemmer2D"
+    truncsvd_tol = 1e-5
+    time_final = 40
+    dt_approx = 0.01
+    Nt = Int64(ceil(time_final/dt_approx))
+    dt = time_final/Nt
+
+    mMu = 1.0; kapMu = -1; aMu = 0.2; bMu = aMu; cMu = aMu; alphaMu = 0.001; betaMu = alphaMu; gammaMu = 0.0;
+
+    x_min = 0.0; x_max = 2*pi/aMu
+    y_min = 0.0; y_max = 2*pi/bMu
+    z_min = 0.0; z_max = 2*pi/cMu
+
+    xdomain = Initialize.init_domain_period(x_min,x_max,Nx,y_min,y_max,Ny,z_min,z_max,Nz)
+
+    ux = 2.4; uy = ux; uz = 0.0
+    funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alphaMu,betaMu,gammaMu,aMu,bMu,cMu)
+    funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv3(vx,vy,vz,ux,uy,uz,mMu)
+
 else
-    println("Please choose a test case from 0 to 3. Current value = $(testcase)") 
+    println("Please choose a test case from 0 to 4. Current value = $(testcase)") 
     exit()
 end
 
@@ -227,16 +252,19 @@ b0vz = SplinesDLRintegs_v.b0comp3
 
 GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
 
-#loadpath = "saveddata/$(testname)_order_$(splineorder)vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi"
-#loadpath = "saveddata/$(testname)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi"
+# Directory of the data saved by MatrixBUG3D_gFP_script.jl; adapt the name to the run to be examined
+# (fixed-rank runs: "rank$(rMu)" instead of "adaptrank")
+saveddata_path = get(ENV,"SAVEDDATA_DIR",joinpath(@__DIR__,"saveddata"))
+loadpath = "$(saveddata_path)/$(testname)_rosbluth_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(truncsvd_tol)_tolcg$(cg_tol)"
+isdir(loadpath) || error("No saved data in $(loadpath). The parameters and the test case above must match the run to be examined")
 timestamps_pathtext = "timestamps"
 energy_fMu_pathtext = "energy_fMu"
 energy_fMu_Esq_pathtext = "energy_fMu_Esq"
 fMu_checkpoint_pathtext = "fMu_checkpoint"
 fMu_vprojcoefs_timestamps_pathtext = "fMu_vprojcoefs_timestamps"
 fMu_xvprojcoefs_timestamps_pathtext = "fMu_xvprojcoefs_timestamps"
-phiMu_vprojcoefs_timestamps_pathtext = "phiMu_vprojcoefs_timestamps"
-psiMu_vprojcoefs_timestamps_pathtext = "psiMu_vprojcoefs_timestamps"
+phiMu_vprojcoefs_timestamps_pathtext = "PhiMu_vProjCoefs_timestamps"
+psiMu_vprojcoefs_timestamps_pathtext = "PsiMu_vProjCoefs_timestamps"
 L2errors_pathtext = "L2errors"
 masses_pathtext = "masses"
 ranks_pathtext = "ranks"

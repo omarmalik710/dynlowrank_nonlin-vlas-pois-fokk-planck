@@ -1,0 +1,16 @@
+quantity,method,slope,expected_bsplines
+"$\varphi$","B-splines",4.272871542914517,4
+"$\varphi$","Fourier (shifted)",-3.68177809030997e-14,4
+"$\varphi$","Fourier (padded, shifted)",-1.5045536412293716e-12,4
+"$\partial_{v_x} \varphi$","B-splines",3.3028635309593737,3
+"$\partial_{v_x} \varphi$","Fourier (shifted)",-2.9852254786297015e-15,3
+"$\partial_{v_x} \varphi$","Fourier (padded, shifted)",-1.393105223360529e-13,3
+"$\psi$","B-splines",4.230855272610162,4
+"$\psi$","Fourier (shifted)",-0.0,4
+"$\psi$","Fourier (padded, shifted)",-5.970450957259411e-15,4
+"$\partial_{v_x}^2 \psi$","B-splines",2.2883945536279806,2
+"$\partial_{v_x}^2 \psi$","Fourier (shifted)",2.444302621902003e-11,2
+"$\partial_{v_x}^2 \psi$","Fourier (padded, shifted)",-4.0652004507851697e-10,2
+"$\partial_{v_x} \partial_{v_z} \psi$","B-splines",3.222784759107911,2
+"$\partial_{v_x} \partial_{v_z} \psi$","Fourier (shifted)",-9.950751595432352e-16,2
+"$\partial_{v_x} \partial_{v_z} \psi$","Fourier (padded, shifted)",-8.358631340163176e-14,2

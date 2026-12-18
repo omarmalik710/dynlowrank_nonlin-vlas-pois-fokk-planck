@@ -5,7 +5,6 @@ module FourierTests
     using ..Structs
     using ..Initialize
     using ..Fourier
-    using ..Derivatives
     using ..InnerProducts
     include("./test_fourier1D.jl")
     include("./test_fourier3D.jl")

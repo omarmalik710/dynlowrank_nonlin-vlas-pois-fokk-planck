@@ -6,7 +6,6 @@ module mySplines
 	using ..TensorOperations
 	using ..Trapz
 
-	AbstractSparseMatrix = Union{SparseMatrixCSC{Float64,Int64},Adjoint{Float64,SparseMatrixCSC{Float64,Int64}},Diagonal{Float64}}
 	AbstractBandedTensor = Union{BandedTensor3D,AbstractArray{Float64,3}}
 
 	struct BSplines1D
@@ -32,8 +31,6 @@ module mySplines
 		B::SparseMatrixCSC{Float64,Int64}
 		B_deriv1::SparseMatrixCSC{Float64,Int64}
 		B_deriv2::SparseMatrixCSC{Float64,Int64}
-		B_deriv3::SparseMatrixCSC{Float64,Int64}
-		B_deriv4::SparseMatrixCSC{Float64,Int64}
 	end
 
 	struct EvaluationMatrices3D
@@ -46,22 +43,12 @@ module mySplines
 		Bcomp1_deriv2::SparseMatrixCSC{Float64,Int64}
 		Bcomp2_deriv2::SparseMatrixCSC{Float64,Int64}
 		Bcomp3_deriv2::SparseMatrixCSC{Float64,Int64}
-		Bcomp1_deriv3::SparseMatrixCSC{Float64,Int64}
-		Bcomp2_deriv3::SparseMatrixCSC{Float64,Int64}
-		Bcomp3_deriv3::SparseMatrixCSC{Float64,Int64}
-		Bcomp1_deriv4::SparseMatrixCSC{Float64,Int64}
-		Bcomp2_deriv4::SparseMatrixCSC{Float64,Int64}
-		Bcomp3_deriv4::SparseMatrixCSC{Float64,Int64}
 	end
 
 	struct GalerkinMatrices1D
 		M00::SparseMatrixCSC{Float64,Int64} # B_i(v)*B_j(v)
 		L00::SparseMatrixCSC{Float64,Int64} # Cholesky factor M00 = L00*L00' (up to a permutation)
-		M01::SparseMatrixCSC{Float64,Int64} # B_i(v)*B'_j(v)
-		M0v1::SparseMatrixCSC{Float64,Int64} # B_i(v)*v*B'_j(v)
 		M11::SparseMatrixCSC{Float64,Int64} # B'_i(v)*B'_j(v)
-		M02::SparseMatrixCSC{Float64,Int64} # B_i(v)*B''_j(v)
-		M22::SparseMatrixCSC{Float64,Int64} # B''_i(v)*B''_j(v)
 	end
 
 	mutable struct GalerkinMatrices3D
@@ -73,38 +60,10 @@ module mySplines
 		Lcomp1_00::SparseMatrixCSC{Float64,Int64}
 		Lcomp2_00::SparseMatrixCSC{Float64,Int64}
 		Lcomp3_00::SparseMatrixCSC{Float64,Int64}
-		# B_i(v)*B'_j(v)
-		Mcomp1_01::SparseMatrixCSC{Float64,Int64}
-		Mcomp2_01::SparseMatrixCSC{Float64,Int64}
-		Mcomp3_01::SparseMatrixCSC{Float64,Int64}
-		# B_i(v)*v*B'_j(v)
-		Mcomp1_0v1::SparseMatrixCSC{Float64,Int64}
-		Mcomp2_0v1::SparseMatrixCSC{Float64,Int64}
-		Mcomp3_0v1::SparseMatrixCSC{Float64,Int64}
 		# B'_i(v)*B'_j(v)
 		Mcomp1_11::SparseMatrixCSC{Float64,Int64}
 		Mcomp2_11::SparseMatrixCSC{Float64,Int64}
 		Mcomp3_11::SparseMatrixCSC{Float64,Int64}
-		# B_i(v)*B''_j(v)
-		Mcomp1_02::SparseMatrixCSC{Float64,Int64}
-		Mcomp2_02::SparseMatrixCSC{Float64,Int64}
-		Mcomp3_02::SparseMatrixCSC{Float64,Int64}
-		# B''_i(v)*B''_j(v)
-		Mcomp1_22::SparseMatrixCSC{Float64,Int64}
-		Mcomp2_22::SparseMatrixCSC{Float64,Int64}
-		Mcomp3_22::SparseMatrixCSC{Float64,Int64}
-	end
-
-	struct GalerkinTensors1D
-		T000::AbstractBandedTensor # B_i(v)*B_j(v)*B_k(v)
-		T100::AbstractBandedTensor # B'_i(v)*B_j(v)*B_k(v)
-		T110::AbstractBandedTensor # B'_i(v)*B'_j(v)*B_k(v)
-		T101::AbstractBandedTensor # B'_i(v)*B_j(v)*B'_k(v)
-		T011::AbstractBandedTensor # B_i(v)*B'_j(v)*B'_k(v)
-		T002::AbstractBandedTensor # B_i(v)*B_j(v)*B''_k(v)
-		T112::AbstractBandedTensor # B'_i(v)*B'_j(v)*B''_k(v)
-		T202::AbstractBandedTensor # B''_i(v)*B_j(v)*B''_k(v)
-		T022::AbstractBandedTensor # B_i(v)*B''_j(v)*B''_k(v)
 	end
 
 	mutable struct GalerkinTensors3D
@@ -112,14 +71,6 @@ module mySplines
 		Tcomp1_000::AbstractBandedTensor
 		Tcomp2_000::AbstractBandedTensor
 		Tcomp3_000::AbstractBandedTensor
-		# B'_i(v)*B_j(v)*B_k(v)
-		Tcomp1_100::AbstractBandedTensor
-		Tcomp2_100::AbstractBandedTensor
-		Tcomp3_100::AbstractBandedTensor
-		# B'_i(v)*B'_j(v)*B_k(v)
-		Tcomp1_110::AbstractBandedTensor
-		Tcomp2_110::AbstractBandedTensor
-		Tcomp3_110::AbstractBandedTensor
 		# B'_i(v)*B_j(v)*B'_k(v)
 		Tcomp1_101::AbstractBandedTensor
 		Tcomp2_101::AbstractBandedTensor
@@ -128,22 +79,10 @@ module mySplines
 		Tcomp1_011::AbstractBandedTensor
 		Tcomp2_011::AbstractBandedTensor
 		Tcomp3_011::AbstractBandedTensor
-		# B_i(v)*B_j(v)*B''_k(v)
-		Tcomp1_002::AbstractBandedTensor
-		Tcomp2_002::AbstractBandedTensor
-		Tcomp3_002::AbstractBandedTensor
 		# B'_i(v)*B'_j(v)*B''_k(v)
 		Tcomp1_112::AbstractBandedTensor
 		Tcomp2_112::AbstractBandedTensor
 		Tcomp3_112::AbstractBandedTensor
-		# B''_i(v)*B_j(v)*B''_k(v)
-		Tcomp1_202::AbstractBandedTensor
-		Tcomp2_202::AbstractBandedTensor
-		Tcomp3_202::AbstractBandedTensor
-		# B_i(v)*B''_j(v)*B''_k(v)
-		Tcomp1_022::AbstractBandedTensor
-		Tcomp2_022::AbstractBandedTensor
-		Tcomp3_022::AbstractBandedTensor
 	end
 
 	struct DynamicalLowRankIntegrals1D
@@ -176,10 +115,8 @@ module mySplines
 		const max_iterations::Int64
 	end
 
-	BSplinesND = Union{BSplines1D,BSplines3D}
 	EvaluationMatrices = Union{EvaluationMatrices1D,EvaluationMatrices3D}
 	GalerkinMatrices = Union{GalerkinMatrices1D,GalerkinMatrices3D}
-	GalerkinTensors = Union{GalerkinTensors1D,GalerkinTensors3D}
 	DynamicalLowRankIntegrals = Union{DynamicalLowRankIntegrals1D,DynamicalLowRankIntegrals3D}
 
 	function initialize_cg_parameters(Ns::NTuple{N,Int64},r::Int64,apply_operator_phi::Function,apply_operator_psi::Function,tolerance::Float64,max_iterations::Int64) where N <: Any
@@ -225,18 +162,16 @@ module mySplines
 		B = collocation_matrix(bsplines,x_eval,SparseMatrixCSC{Float64})
 		B_deriv1 = collocation_matrix(bsplines,x_eval,Derivative(1),SparseMatrixCSC{Float64})
 		B_deriv2 = collocation_matrix(bsplines,x_eval,Derivative(2),SparseMatrixCSC{Float64})
-		B_deriv3 = collocation_matrix(bsplines,x_eval,Derivative(3),SparseMatrixCSC{Float64})
-		B_deriv4 = collocation_matrix(bsplines,x_eval,Derivative(4),SparseMatrixCSC{Float64})
 
-		return (B,B_deriv1,B_deriv2,B_deriv3,B_deriv4)
+		return (B,B_deriv1,B_deriv2)
 	end
 
 	function compute_evaluation_matrices(x::Vector{Float64},BSplines::BSplines1D)
 
 		bsplines = BSplines.bsplines
-		(B,B_deriv1,B_deriv2,B_deriv3,B_deriv4) = _compute_evaluation_matrices(x,bsplines)
+		(B,B_deriv1,B_deriv2) = _compute_evaluation_matrices(x,bsplines)
 
-		EvaluationMatrices = EvaluationMatrices1D(B,B_deriv1,B_deriv2,B_deriv3,B_deriv4)
+		EvaluationMatrices = EvaluationMatrices1D(B,B_deriv1,B_deriv2)
 		return EvaluationMatrices
 	end
 
@@ -245,12 +180,11 @@ module mySplines
 		bsplinesx = BSplines.bsplines_comp1
 		bsplinesy = BSplines.bsplines_comp2
 		bsplinesz = BSplines.bsplines_comp3
-		(Bx,Bx_deriv1,Bx_deriv2,Bx_deriv3,Bx_deriv4) = _compute_evaluation_matrices(x,bsplinesx)	
-		(By,By_deriv1,By_deriv2,By_deriv3,By_deriv4) = _compute_evaluation_matrices(y,bsplinesy)	
-		(Bz,Bz_deriv1,Bz_deriv2,Bz_deriv3,Bz_deriv4) = _compute_evaluation_matrices(z,bsplinesz)	
+		(Bx,Bx_deriv1,Bx_deriv2) = _compute_evaluation_matrices(x,bsplinesx)	
+		(By,By_deriv1,By_deriv2) = _compute_evaluation_matrices(y,bsplinesy)	
+		(Bz,Bz_deriv1,Bz_deriv2) = _compute_evaluation_matrices(z,bsplinesz)	
 
-		EvaluationMatrices = EvaluationMatrices3D(Bx,By,Bz,Bx_deriv1,By_deriv1,Bz_deriv1,Bx_deriv2,By_deriv2,Bz_deriv2,
-												  Bx_deriv3,By_deriv3,Bz_deriv3,Bx_deriv4,By_deriv4,Bz_deriv4)
+		EvaluationMatrices = EvaluationMatrices3D(Bx,By,Bz,Bx_deriv1,By_deriv1,Bz_deriv1,Bx_deriv2,By_deriv2,Bz_deriv2)
 		return EvaluationMatrices
 	end
 
@@ -258,21 +192,17 @@ module mySplines
 
 		M00 = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(0),Derivative(0))) )
 		L00 = compute_cholesky(M00)
-		M01 = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(0),Derivative(1))) )
-		M0v1 = SparseMatrixCSC( galerkin_matrix(v->v, bsplines, (Derivative(0),Derivative(1))) )
 		M11 = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(1),Derivative(1))) )
-		M02 = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(0),Derivative(2))) )
-		M22 = SparseMatrixCSC( galerkin_matrix(bsplines, (Derivative(2),Derivative(2))) )
 
-		return (M00,L00,M01,M0v1,M11,M02,M22)
+		return (M00,L00,M11)
 	end
 
 	function compute_galerkin_matrices(BSplines::BSplines1D)
 
 		bsplines = BSplines.bsplines
-		(M00,L00,M01,M0v1,M11,M02,M22) = _compute_galerkin_matrices(bsplines)
+		(M00,L00,M11) = _compute_galerkin_matrices(bsplines)
 
-		GalerkinMatrices = GalerkinMatrices1D(M00,L00,M01,M0v1,M11,M02,M22)
+		GalerkinMatrices = GalerkinMatrices1D(M00,L00,M11)
 		return GalerkinMatrices
 	end
 
@@ -282,41 +212,23 @@ module mySplines
 		bsplinesy = BSplines.bsplines_comp2
 		bsplinesz = BSplines.bsplines_comp3
 
-		(Mx00,Lx00,Mx01,Mx0v1,Mx11,Mx02,Mx22) = _compute_galerkin_matrices(bsplinesx)
-		(My00,Ly00,My01,My0v1,My11,My02,My22) = _compute_galerkin_matrices(bsplinesy)
-		(Mz00,Lz00,Mz01,Mz0v1,Mz11,Mz02,Mz22) = _compute_galerkin_matrices(bsplinesz)
+		(Mx00,Lx00,Mx11) = _compute_galerkin_matrices(bsplinesx)
+		(My00,Ly00,My11) = _compute_galerkin_matrices(bsplinesy)
+		(Mz00,Lz00,Mz11) = _compute_galerkin_matrices(bsplinesz)
 
 		GalerkinMatrices = GalerkinMatrices3D(Mx00,My00,Mz00,Lx00,Ly00,Lz00,
-											  Mx01,My01,Mz01,Mx0v1,My0v1,Mz0v1,
-											  Mx11,My11,Mz11,Mx02,My02,Mz02,
-											  Mx22,My22,Mz22)
+											  Mx11,My11,Mz11)
 		return GalerkinMatrices
 	end
 
 	function _compute_galerkin_tensors(bsplines::RecombinedBSplineBasis)
 
 		T000 = galerkin_tensor(bsplines,(Derivative(0),Derivative(0),Derivative(0)))
-		T100 = galerkin_tensor(bsplines,(Derivative(1),Derivative(0),Derivative(0)))
-		T110 = galerkin_tensor(bsplines,(Derivative(1),Derivative(1),Derivative(0)))
 		T101 = galerkin_tensor(bsplines,(Derivative(1),Derivative(0),Derivative(1)))
 		T011 = galerkin_tensor(bsplines,(Derivative(0),Derivative(1),Derivative(1)))
-		T002 = galerkin_tensor(bsplines,(Derivative(0),Derivative(0),Derivative(2)))
 		T112 = galerkin_tensor(bsplines,(Derivative(1),Derivative(1),Derivative(2)))
-		T202 = galerkin_tensor(bsplines,(Derivative(2),Derivative(0),Derivative(2)))
-		T022 = galerkin_tensor(bsplines,(Derivative(0),Derivative(2),Derivative(2)))
 
-		return (T000,T100,T110,T101,T011,T002,T112,T202,T022)
-	end
-
-	function compute_galerkin_tensors(BSplines::BSplines1D)
-
-		bsplines = BSplines.bsplines
-
-		(T000,T100,T110,T101,T011,T002,T112,T202,T022) = _compute_galerkin_tensors(bsplines) 
-
-		GalerkinTensors = GalerkinTensors1D(T000,T100,T110,T101,T011,T002,T112,T202,T022)
-
-		return GalerkinTensors
+		return (T000,T101,T011,T112)
 	end
 
 	function compute_galerkin_tensors(bsplines::BSplines3D)
@@ -324,15 +236,12 @@ module mySplines
 		bsplinesx = bsplines.bsplines_comp1
 		bsplinesy = bsplines.bsplines_comp2
 		bsplinesz = bsplines.bsplines_comp3
-		(Tx000,Tx100,Tx110,Tx101,Tx011,Tx002,Tx112,Tx202,Tx022) = _compute_galerkin_tensors(bsplinesx) 
-		(Ty000,Ty100,Ty110,Ty101,Ty011,Ty002,Ty112,Ty202,Ty022) = _compute_galerkin_tensors(bsplinesy) 
-		(Tz000,Tz100,Tz110,Tz101,Tz011,Tz002,Tz112,Tz202,Tz022) = _compute_galerkin_tensors(bsplinesz) 
+		(Tx000,Tx101,Tx011,Tx112) = _compute_galerkin_tensors(bsplinesx) 
+		(Ty000,Ty101,Ty011,Ty112) = _compute_galerkin_tensors(bsplinesy) 
+		(Tz000,Tz101,Tz011,Tz112) = _compute_galerkin_tensors(bsplinesz) 
 
-		GalerkinTensors = GalerkinTensors3D(Tx000,Ty000,Tz000,Tx100,Ty100,Tz100,
-											Tx110,Ty110,Tz110,Tx101,Ty101,Tz101,
-											Tx011,Ty011,Tz011,Tx002,Ty002,Tz002,
-											Tx112,Ty112,Tz112,Tx202,Ty202,Tz202,
-											Tx022,Ty022,Tz022)
+		GalerkinTensors = GalerkinTensors3D(Tx000,Ty000,Tz000,Tx101,Ty101,Tz101,
+											Tx011,Ty011,Tz011,Tx112,Ty112,Tz112)
 		return GalerkinTensors
 	end
 
@@ -442,42 +351,6 @@ module mySplines
 		return (Ynew,R)
 	end
 
-	function spttm(X::AbstractArray{Float64,3},A1::AbstractMatrix,A2::AbstractMatrix)
-	    # Computes the sequence of n-mode products  Y = X \times1 A1 \times2 A2 where X is of
-		# size (M1,M2), Y is of size (N1,N2), and  A1, and A2 are sparse matrices of size
-		# (N1,M1), and (N2,M2), respectively
-		r = size(X)[end]
-		(N1,_) = size(A1)
-		(N2,M2) = size(A2)
-	
-	    Y = deepcopy(X)
-	    rowind = [1]; colinds = [2,3]; dimens = [N1,M2,r]
-	    Y = matten( A1*tenmat(Y,row=rowind,col=colinds), rowind,colinds,dimens)
-	    rowind = [2]; colinds = [1,3]; dimens = [N1,N2,r]
-	    Y = matten( A2*tenmat(Y,row=rowind,col=colinds), rowind,colinds,dimens)
-	
-	    return Y
-	end
-
-	function spttm(X::AbstractArray{Float64,3},A1::AbstractMatrix,A2::AbstractMatrix,A3::AbstractMatrix)
-	    # Computes the sequence of n-mode products Y = X \times1 A1 \times2 A2 \times3 A3
-	    # where X is of size (M1,M2,M3), Y is of size (N1,N2,N3), and A1,A2,A3 are sparse
-	    # matrices of size (N1,M1), (N2,M2), and (N3,M3), respectively
-		(N1,_) = size(A1)
-		(N2,M2) = size(A2)
-		(N3,M3) = size(A3)
-	
-	    Y = deepcopy(X)
-	    rowind = [1]; colinds = [2,3]; dimens = [N1,M2,M3]
-	    Y = matten( A1*tenmat(Y,row=rowind,col=colinds), rowind,colinds,dimens)
-	    rowind = [2]; colinds = [1,3]; dimens = [N1,N2,M3]
-	    Y = matten( A2*tenmat(Y,row=rowind,col=colinds), rowind,colinds,dimens)
-	    rowind = [3]; colinds = [1,2]; dimens = [N1,N2,N3]
-	    Y = matten( A3*tenmat(Y,row=rowind,col=colinds), rowind,colinds,dimens)
-	
-	    return Y
-	end
-
 	function spttm(X::AbstractArray{Float64,4},A1::AbstractMatrix,A2::AbstractMatrix,A3::AbstractMatrix)
 	    # Computes the sequence of n-mode products Y = X \times1 A1 \times2 A2 \times3 A3
 	    # where X is of size (M1,M2,M3,r), Y is of size (N1,N2,N3,r), and A1,A2,A3 are sparse
@@ -530,47 +403,6 @@ module mySplines
 	    X = matten( A3\tenmat(X,row=rowind,col=colinds), rowind,colinds,dimens)
 	
 	    return X
-	end
-
-	function _integrate_bsplines_gaussquad!(output::Matrix{Float64},integrand::Matrix{Float64},bsplines::NTuple{2,RecombinedBSplineBasis},quadpoints::NTuple{2,Vector{Float64}},weights::NTuple{2,Vector{Float64}},ms::NTuple{2,Int64},ioffs::NTuple{2,Int64})
-
-		(bsplinesx,bsplinesy) = bsplines
-		(x_quad,y_quad) = quadpoints
-		(x_weights,y_weights) = weights
-		(m1,m2) = ms
-		(i1off,i2off) = ioffs
-
-		nx_quad = length(x_quad)
-		ny_quad = length(y_quad)
-		@inbounds for q2 = 1:ny_quad
-			y = y_quad[q2]
-			wy = y_weights[q2]
-			i2last = m2 - i2off
-			(_,bi2s) = evaluate_all(bsplinesy, y; ileft = i2last)
-			for q1 = 1:nx_quad
-				x = x_quad[q1]
-				wx = x_weights[q1]
-				i1last = m1 - i1off
-				(_,bi1s) = evaluate_all(bsplinesx, x; ileft = i1last)
-				factor = wx*wy*integrand[q1,q2]
-				for (deltai2, bi2) ∈ pairs(bi2s)
-					i2 = i2last + 1 - deltai2
-					if i2 ∉ axes(output,2)  # this can be true for recombined bases
-						continue
-					end
-					factory = factor*bi2
-					for (deltai1, bi1) ∈ pairs(bi1s)
-						i1 = i1last + 1 - deltai1
-						if i1 ∉ axes(output,1)  # this can be true for recombined bases
-							continue
-						end
-						output[i1,i2] += factory*bi1
-					end
-				end
-			end
-		end
-
-		return output
 	end
 
 	function _integrate_bsplines_gaussquad!(output::Array{Float64,3},integrand::Array{Float64,3},bsplines::NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},weights::NTuple{3,Vector{Float64}},ms::NTuple{3,Int64},ioffs::NTuple{3,Int64})
@@ -626,227 +458,6 @@ module mySplines
 		end
 
 		return output
-	end
-
-	function _integrate_bsplines_gaussquad!(output::Array{Float64,5},integrand::Array{Float64,5},bsplines::NTuple{5,RecombinedBSplineBasis},quadpoints::NTuple{5,Vector{Float64}},weights::NTuple{5,Vector{Float64}},ms::NTuple{5,Int64},ioffs::NTuple{5,Int64})
-
-		(bsplinesx1,bsplinesy1,bsplinesx2,bsplinesy2,bsplinesz2) = bsplines
-		(x1_quad,y1_quad,x2_quad,y2_quad,z2_quad) = quadpoints
-		(x1_weights,y1_weights,x2_weights,y2_weights,z2_weights) = weights
-		(m1,m2,m3,m4,m5) = ms
-		(i1off,i2off,i3off,i4off,i5off) = ioffs
-
-		nx1_quad = length(x1_quad)
-		ny1_quad = length(y1_quad)
-		nx2_quad = length(x2_quad)
-		ny2_quad = length(y2_quad)
-		nz2_quad = length(z2_quad)
-		@inbounds for q5 = 1:nz2_quad
-			z2 = z2_quad[q5]
-			wz2 = z2_weights[q5]
-			i5last = m5 - i5off
-			(_,bi5s) = evaluate_all(bsplinesz2, z2; ileft = i5last)
-			for q4 = 1:ny2_quad
-				y2 = y2_quad[q4]
-				wy2 = y2_weights[q4]
-				i4last = m4 - i4off
-				(_,bi4s) = evaluate_all(bsplinesy2, y2; ileft = i4last)
-				for q3 = 1:nx2_quad
-					x2 = x2_quad[q3]
-					wx2 = x2_weights[q3]
-					i3last = m3 - i3off
-					(_,bi3s) = evaluate_all(bsplinesx2, x2; ileft = i3last)
-					for q2 = 1:ny1_quad
-						y1 = y1_quad[q2]
-						wy1 = y1_weights[q2]
-						i2last = m2 - i2off
-						(_,bi2s) = evaluate_all(bsplinesy1, y1; ileft = i2last)
-						for q1 = 1:nx1_quad
-							x1 = x1_quad[q1]
-							wx1 = x1_weights[q1]
-							i1last = m1 - i1off
-							(_,bi1s) = evaluate_all(bsplinesx1, x1; ileft = i1last)
-							factor = wx1*wy1*wx2*wy2*wz2*integrand[q1,q2,q3,q4,q5]
-							for (deltai5, bi5) ∈ pairs(bi5s)
-								i5 = i5last + 1 - deltai5
-								if i5 ∉ axes(output,5)  # this can be true for recombined bases
-									continue
-								end
-								factorz2 = factor*bi5
-								for (deltai4, bi4) ∈ pairs(bi4s)
-									i4 = i4last + 1 - deltai4
-									if i4 ∉ axes(output,4)  # this can be true for recombined bases
-										continue
-									end
-									factory2z2 = factorz2*bi4
-									for (deltai3, bi3) ∈ pairs(bi3s)
-										i3 = i3last + 1 - deltai3
-										if i3 ∉ axes(output,3)  # this can be true for recombined bases
-											continue
-										end
-										factorx2y2z2 = factory2z2*bi3
-										for (deltai2, bi2) ∈ pairs(bi2s)
-											i2 = i2last + 1 - deltai2
-											if i2 ∉ axes(output,2)  # this can be true for recombined bases
-												continue
-											end
-											factory1x2y2z2 = factorx2y2z2*bi2
-											for (deltai1, bi1) ∈ pairs(bi1s)
-												i1 = i1last + 1 - deltai1
-												if i1 ∉ axes(output,1)  # this can be true for recombined bases
-													continue
-												end
-												output[i1,i2,i3,i4,i5] += factory1x2y2z2*bi1
-											end
-										end
-									end
-								end
-							end
-						end
-					end
-				end
-			end
-		end
-
-		return output
-	end
-
-	function integrate_bsplines_gaussquad(integfunc::Function,bsplines::NTuple{2,RecombinedBSplineBasis},quadpoints::NTuple{2,Vector{Float64}},quadweights::NTuple{2,Vector{Float64}})
-		# Based on the 'galerkin_projection!()' function in the BSplineKit package
-
-		bsplinesx = bsplines[1]
-		bsplinesy = bsplines[2]
-
-		# Knots 't' defining the 'n' B-splines
-		tx = bsplinesx.B.t
-		ty = bsplinesy.B.t
-		Nx = bsplinesx.B.N
-		Ny = bsplinesy.B.N
-
-	    (x_quad,y_quad) = quadpoints
-	    (x_weights,y_weights) = quadweights
-		nx_quad = length(x_quad)
-		ny_quad = length(y_quad)
-
-		# Indices corresponding to final knots in x, y, and z
-    	m1last = last(eachindex(tx))
-    	m2last = last(eachindex(ty))
-		# Constraints on B-splines to satisfy boundary conditions;
-		# returns a zero-tuple when no boundary conditions are imposed
-		constraintsx = BSplineKit.Recombinations.num_constraints(bsplinesx)	
-		constraintsy = BSplineKit.Recombinations.num_constraints(bsplinesy)
-    	i1off = first(constraintsx)
-    	i2off = first(constraintsy)
-		ioffs = (i1off,i2off)
-
-		# For each constraint on each boundary, remove one B-spline
-		Nx = Nx - sum(constraintsx)
-		Ny = Ny - sum(constraintsy)
-
-    	# We loop over all knot segments Ω[n] = (ts[n], ts[n + 1]).
-    	# For all B-splines with support in this segment, we integrate the product
-    	# B[i] * f over this segment, adding the result to the output.
-		integrand = zeros(nx_quad,ny_quad)
-	    output = zeros((Nx,Ny))
-		@inbounds for m2 in eachindex(ty)
-			m2 == m2last && break
-			(ty_m2, ty_m2p1) = (ty[m2], ty[m2+1])
-			ty_m2p1 == ty_m2 && continue  # interval of length = 0
-			ys = 0.5*( (ty_m2p1-ty_m2)*y_quad .+ (ty_m2p1+ty_m2) )
-			wys = 0.5*(ty_m2p1-ty_m2)*y_weights
-			for m1 in eachindex(tx)
-				m1 == m1last && break
-				(tx_m1, tx_m1p1) = (tx[m1], tx[m1+1])
-				tx_m1p1 == tx_m1 && continue  # interval of length = 0
-				xs = 0.5*( (tx_m1p1-tx_m1)*x_quad .+ (tx_m1p1+tx_m1) )
-				wxs = 0.5*(tx_m1p1-tx_m1)*x_weights
-
-				ms = (m1,m2)
-				quadpoints_unnorm = (xs,ys)
-				quadweights_unnorm = (wxs,wys)
-				integrand .= integfunc(xs,ys)
-				_integrate_bsplines_gaussquad!(output,integrand,bsplines,quadpoints_unnorm,quadweights_unnorm,ms,ioffs)
-			end
-		end
-
-    	return output
-	end
-
-	function integrate_bsplines_gaussquad2(integfunc::Function,bsplines::NTuple{2,RecombinedBSplineBasis},quadpoints::NTuple{2,Vector{Float64}},quadweights::NTuple{2,Vector{Float64}})
-		# Based on the 'galerkin_projection!()' function in the BSplineKit package
-
-		bsplinesx = bsplines[1]
-		bsplinesy = bsplines[2]
-		(orderx,ordery) = (order(bsplinesx),order(bsplinesy))
-
-		# Knots 't' defining the 'n' B-splines
-		tx = bsplinesx.B.t
-		ty = bsplinesy.B.t
-		Nx = bsplinesx.B.N
-		Ny = bsplinesy.B.N
-
-	    (x_quad,y_quad) = quadpoints
-	    (x_weights,y_weights) = quadweights
-		nx_quad = length(x_quad)
-		ny_quad = length(y_quad)
-
-		# Indices corresponding to final knots in x, y, and z
-    	m1last = last(eachindex(tx))
-    	m2last = last(eachindex(ty))
-		# Constraints on B-splines to satisfy boundary conditions;
-		# returns a zero-tuple when no boundary conditions are imposed
-		constraintsx = BSplineKit.Recombinations.num_constraints(bsplinesx)	
-		constraintsy = BSplineKit.Recombinations.num_constraints(bsplinesy)
-    	i1off = first(constraintsx)
-    	i2off = first(constraintsy)
-
-		# For each constraint on each boundary, remove one B-spline
-		Nx = Nx - sum(constraintsx)
-		Ny = Ny - sum(constraintsy)
-
-    	# We loop over all knot segments Ω[n] = (ts[n], ts[n + 1]).
-    	# For all B-splines with support in this segment, we integrate the product
-    	# B[i] * f over this segment, adding the result to the output.
-		Bx_weighted = zeros((orderx,orderx))
-		By_weighted = zeros((ordery,ordery))
-		integrand = zeros(nx_quad,ny_quad)
-	    output = zeros((Nx,Ny))
-		@inbounds for m2 in eachindex(ty)
-			m2 == m2last && break
-			(ty_m2, ty_m2p1) = (ty[m2], ty[m2+1])
-			ty_m2p1 == ty_m2 && continue  # interval of length = 0
-			i2last = m2 - i2off
-			i2inds = (i2last-ordery+1):i2last
-
-			ys = 0.5*( (ty_m2p1-ty_m2)*y_quad .+ (ty_m2p1+ty_m2) )
-			wys = 0.5*(ty_m2p1-ty_m2)*y_weights
-			#By = collocation_matrix(bsplinesy, ys, SparseMatrixCSC{Float64})
-			#By_weighted .= wys.*By[:,i2inds]
-			for q in eachindex(ys)
-				By_weighted[q,:] .= wys[q].*evaluate_all.(bsplinesy,ys[q];ileft=i2last)[2][end:-1:1]
-			end
-
-			for m1 in eachindex(tx)
-				m1 == m1last && break
-				(tx_m1, tx_m1p1) = (tx[m1], tx[m1+1])
-				tx_m1p1 == tx_m1 && continue  # interval of length = 0
-        		i1last = m1 - i1off
-        		i1inds = (i1last-orderx+1):i1last
-
-				xs = 0.5*( (tx_m1p1-tx_m1)*x_quad .+ (tx_m1p1+tx_m1) )
-				wxs = 0.5*(tx_m1p1-tx_m1)*x_weights
-        		#Bx = collocation_matrix(bsplinesx, xs, SparseMatrixCSC{Float64})
-        		#Bx_weighted .= wxs.*Bx[:,i1inds]
-            	for q in eachindex(xs)
-            	    Bx_weighted[q,:] .= wxs[q].*evaluate_all.(bsplinesx,xs[q];ileft=i1last)[2][end:-1:1]
-            	end
-
-				integrand .= integfunc(xs,ys)
-        		output[i1inds,i2inds] += Bx_weighted'*integrand*By_weighted
-			end
-		end
-
-    	return output
 	end
 
 	function integrate_bsplines_gaussquad(integfunc::Function,bsplines::NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},quadweights::NTuple{3,Vector{Float64}})
@@ -918,175 +529,6 @@ module mySplines
 					quadweights_unnorm = (wxs,wys,wzs)
 					integrand .= integfunc(xs,ys,zs)
 					_integrate_bsplines_gaussquad!(output,integrand,bsplines,quadpoints_unnorm,quadweights_unnorm,ms,ioffs)
-				end
-			end
-    	end
-
-    	return output
-	end
-
-	function integrate_bsplines_gaussquad2(integfunc::Function,bsplines::NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},quadweights::NTuple{3,Vector{Float64}},derivs::NTuple{3,BSplineKit.Derivative})
-		# Based on the 'galerkin_projection!()' function in the BSplineKit package
-
-		bsplinesx = bsplines[1]; bsplinesy = bsplines[2]; bsplinesz = bsplines[3]
-		orderx = order(bsplinesx); ordery = order(bsplinesy); orderz = order(bsplinesz)
-		derivsx = derivs[1]; derivsy = derivs[2]; derivsz = derivs[3]
-
-		# Knots 't' defining the 'n' B-splines
-		tx = bsplinesx.B.t; ty = bsplinesy.B.t; tz = bsplinesz.B.t
-		Nx = bsplinesx.B.N; Ny = bsplinesy.B.N; Nz = bsplinesz.B.N
-
-	    (x_quad,y_quad,z_quad) = quadpoints
-	    (x_weights,y_weights,z_weights) = quadweights
-		nx_quad = length(x_quad); ny_quad = length(y_quad); nz_quad = length(z_quad)
-
-		# Indices corresponding to final knots in x1, y1, x, y, and z
-    	m1last = last(eachindex(tx)); m2last = last(eachindex(ty)); m3last = last(eachindex(tz))
-		# Constraints on B-splines to satisfy boundary conditions;
-		# returns a zero-tuple when no boundary conditions are imposed
-    	constraintsx = BSplineKit.Recombinations.num_constraints(bsplinesx)
-    	constraintsy = BSplineKit.Recombinations.num_constraints(bsplinesy)
-    	constraintsz = BSplineKit.Recombinations.num_constraints(bsplinesz)
-    	i1off = first(constraintsx); i2off = first(constraintsy); i3off = first(constraintsz)
-
-		# For each constraint on each boundary, remove one B-spline
-		Nx = Nx - sum(constraintsx); Ny = Ny - sum(constraintsy); Nz = Nz - sum(constraintsz)
-
-    	# We loop over all knot segments Ω[n] = (ts[n], ts[n + 1]).
-    	# For all B-splines with support in this segment, we integrate the product
-    	# B[i] * f over this segment, adding the result to the output.
-		Bx_weighted = zeros((orderx,orderx)); By_weighted = zeros((ordery,ordery)); Bz_weighted = zeros((orderz,orderz))
-		integrand = zeros(nx_quad,ny_quad,nz_quad)
-	    temp = zeros((orderx,ordery,orderz))
-	    output = zeros((Nx,Ny,Nz))
-    	@inbounds for m3 in eachindex(tz)
-			m3 == m3last && break
-			(tz_m3, tz_m3p1) = (tz[m3], tz[m3+1])
-			tz_m3p1 == tz_m3 && continue  # interval of length = 0
-			i3last = m3 - i3off
-			i3inds = (i3last-orderz+1):i3last
-
-			zs = 0.5*( (tz_m3p1-tz_m3)*z_quad .+ (tz_m3p1+tz_m3) )
-			wzs = 0.5*(tz_m3p1-tz_m3)*z_weights
-			for q in eachindex(zs)
-				Bz_weighted[q,:] .= wzs[q].*evaluate_all.(bsplinesz,zs[q],derivsz;ileft=i3last)[2][end:-1:1]
-			end
-
-    		for m2 in eachindex(ty)
-				m2 == m2last && break
-				(ty_m2, ty_m2p1) = (ty[m2], ty[m2+1])
-				ty_m2p1 == ty_m2 && continue  # interval of length = 0
-				i2last = m2 - i2off
-				i2inds = (i2last-ordery+1):i2last
-
-				ys = 0.5*( (ty_m2p1-ty_m2)*y_quad .+ (ty_m2p1+ty_m2) )
-				wys = 0.5*(ty_m2p1-ty_m2)*y_weights
-				for q in eachindex(ys)
-					By_weighted[q,:] .= wys[q].*evaluate_all.(bsplinesy,ys[q],derivsy;ileft=i2last)[2][end:-1:1]
-				end
-
-    			for m1 in eachindex(tx)
-					m1 == m1last && break
-					(tx_m1, tx_m1p1) = (tx[m1], tx[m1+1])
-					tx_m1p1 == tx_m1 && continue  # interval of length = 0
-					i1last = m1 - i1off
-					i1inds = (i1last-orderx+1):i1last
-
-					xs = 0.5*( (tx_m1p1-tx_m1)*x_quad .+ (tx_m1p1+tx_m1) )
-					wxs = 0.5*(tx_m1p1-tx_m1)*x_weights
-					for q in eachindex(xs)
-						Bx_weighted[q,:] .= wxs[q].*evaluate_all.(bsplinesx,xs[q],derivsx;ileft=i1last)[2][end:-1:1]
-					end
-
-					integrand .= integfunc(xs,ys,zs)
-					TensorOperations.@tensor temp[k1,k2,k3] = integrand[l1,l2,l3] * Bx_weighted[l1,k1] * By_weighted[l2,k2] * Bz_weighted[l3,k3]
-					output[i1inds,i2inds,i3inds] += temp
-				end
-			end
-    	end
-
-    	return output
-	end
-
-	function integrate_bsplines_gaussquad(integfunc::Function,bsplines::NTuple{5,RecombinedBSplineBasis},quadpoints::NTuple{5,Vector{Float64}},quadweights::NTuple{5,Vector{Float64}})
-		# Based on the 'galerkin_projection!()' function in the BSplineKit package
-
-		bsplinesx1 = bsplines[1]; bsplinesy1 = bsplines[2];
-		bsplinesx2 = bsplines[3]; bsplinesy2 = bsplines[4]; bsplinesz2 = bsplines[5]
-
-		# Knots 't' defining the 'n' B-splines
-		tx1 = bsplinesx1.B.t; ty1 = bsplinesy1.B.t
-		tx2 = bsplinesx2.B.t; ty2 = bsplinesy2.B.t; tz2 = bsplinesz2.B.t
-		Nx1 = bsplinesx1.B.N; Ny1 = bsplinesy1.B.N
-		Nx2 = bsplinesx2.B.N; Ny2 = bsplinesy2.B.N; Nz2 = bsplinesz2.B.N
-
-	    (x1_quad,y1_quad,x2_quad,y2_quad,z2_quad) = quadpoints
-	    (x1_weights,y1_weights,x2_weights,y2_weights,z2_weights) = quadweights
-		nx1_quad = length(x1_quad); ny1_quad = length(y1_quad)
-		nx2_quad = length(x2_quad); ny2_quad = length(y2_quad); nz2_quad = length(z2_quad)
-
-		# Indices corresponding to final knots in x1, y1, x2, y2, and z2
-    	m1last = last(eachindex(tx1)); m2last = last(eachindex(ty1))
-    	m3last = last(eachindex(tx2)); m4last = last(eachindex(ty2)); m5last = last(eachindex(tz2))
-		# Constraints on B-splines to satisfy boundary conditions;
-		# returns a zero-tuple when no boundary conditions are imposed
-    	constraintsx1 = BSplineKit.Recombinations.num_constraints(bsplinesx1)
-    	constraintsy1 = BSplineKit.Recombinations.num_constraints(bsplinesy1)
-    	constraintsx2 = BSplineKit.Recombinations.num_constraints(bsplinesx2)
-    	constraintsy2 = BSplineKit.Recombinations.num_constraints(bsplinesy2)
-    	constraintsz2 = BSplineKit.Recombinations.num_constraints(bsplinesz2)
-    	i1off = first(constraintsx1); i2off = first(constraintsy1)
-    	i3off = first(constraintsx2); i4off = first(constraintsy2); i5off = first(constraintsz2)
-		ioffs = (i1off,i2off,i3off,i4off,i5off)
-
-		# For each constraint on each boundary, remove one B-spline
-		Nx1 = Nx1 - sum(constraintsx1); Ny1 = Ny1 - sum(constraintsy1)
-		Nx2 = Nx2 - sum(constraintsx2); Ny2 = Ny2 - sum(constraintsy2); Nz2 = Nz2 - sum(constraintsz2)
-
-    	# We loop over all knot segments Ω[n] = (ts[n], ts[n + 1]).
-    	# For all B-splines with support in this segment, we integrate the product
-    	# B[i] * f over this segment, adding the result to the output.
-		integrand = zeros(nx1_quad,ny1_quad,nx2_quad,ny2_quad,nz2_quad)
-	    output = zeros((Nx1,Ny1,Nx2,Ny2,Nz2))
-    	@inbounds for m5 in eachindex(tz2)
-			m5 == m5last && break
-			(tz2_m5, tz2_m5p1) = (tz2[m5], tz2[m5+1])
-			tz2_m5p1 == tz2_m5 && continue  # interval of length = 0
-			z2s = 0.5*( (tz2_m5p1-tz2_m5)*z2_quad .+ (tz2_m5p1+tz2_m5) )
-			wz2s = 0.5*(tz2_m5p1-tz2_m5)*z2_weights
-    		for m4 in eachindex(ty2)
-				m4 == m4last && break
-				(ty2_m4, ty2_m4p1) = (ty2[m4], ty2[m4+1])
-				ty2_m4p1 == ty2_m4 && continue  # interval of length = 0
-				y2s = 0.5*( (ty2_m4p1-ty2_m4)*y2_quad .+ (ty2_m4p1+ty2_m4) )
-				wy2s = 0.5*(ty2_m4p1-ty2_m4)*y2_weights
-    			for m3 in eachindex(tx1)
-					m3 == m3last && break
-					(tx2_m3, tx2_m3p1) = (tx2[m3], tx2[m3+1])
-					tx2_m3p1 == tx2_m3 && continue  # interval of length = 0
-					x2s = 0.5*( (tx2_m3p1-tx2_m3)*x2_quad .+ (tx2_m3p1+tx2_m3) )
-					wx2s = 0.5*(tx2_m3p1-tx2_m3)*x2_weights
-    				for m2 in eachindex(ty1)
-						m2 == m2last && break
-						(ty1_m2, ty1_m2p1) = (ty1[m2], ty1[m2+1])
-						ty1_m2p1 == ty1_m2 && continue  # interval of length = 0
-						y1s = 0.5*( (ty1_m2p1-ty1_m2)*y1_quad .+ (ty1_m2p1+ty1_m2) )
-						wy1s = 0.5*(ty1_m2p1-ty1_m2)*y1_weights
-
-    					for m1 in eachindex(tx1)
-							m1 == m1last && break
-							(tx1_m1, tx1_m1p1) = (tx1[m1], tx1[m1+1])
-							tx1_m1p1 == tx1_m1 && continue  # interval of length = 0
-							x1s = 0.5*( (tx1_m1p1-tx1_m1)*x1_quad .+ (tx1_m1p1+tx1_m1) )
-							wx1s = 0.5*(tx1_m1p1-tx1_m1)*x1_weights
-
-							ms = (m1,m2,m3,m4,m5)
-							quadpoints_unnorm = (x1s,y1s,x2s,y2s,z2s)
-							quadweights_unnorm = (wx1s,wy1s,wx2s,wy2s,wz2s)
-							integrand .= integfunc(x1s,y1s,x2s,y2s,z2s)
-							_integrate_bsplines_gaussquad!(output,integrand,bsplines,quadpoints_unnorm,quadweights_unnorm,ms,ioffs)
-						end
-					end
 				end
 			end
     	end
@@ -1229,50 +671,73 @@ module mySplines
     	return output
 	end
 
-	function apply_poisson1_spttm_bconds(X::Array{Float64,3},GalerkinMatrices::GalerkinMatrices3D)
-	    Mx = GalerkinMatrices.Mcomp1_00
-	    My = GalerkinMatrices.Mcomp2_00
-	    Mz = GalerkinMatrices.Mcomp3_00
-	    S1x = GalerkinMatrices.Mcomp1_11
-	    S1y = GalerkinMatrices.Mcomp2_11
-	    S1z = GalerkinMatrices.Mcomp3_11
-
-		Y = apply_poisson1_spttm(X,Mx,My,Mz,S1x,S1y,S1z)
-	    return Y
+	# Points, weighted B-spline values and B-spline indices for every knot segment of a 1D basis, as in the
+	# loops of integrate_bsplines_gaussquad2: for segment m, Bw[m][q,:] are the weighted values of the
+	# 'order' B-splines with support on the segment at quadrature point q, with indices inds[m]
+	function _segment_quadrature(bsplines::RecombinedBSplineBasis,quadpoints::Vector{Float64},quadweights::Vector{Float64},deriv::BSplineKit.Derivative)
+		k = order(bsplines)
+		t = bsplines.B.t[k:end-k+1]
+		ioff = first(BSplineKit.Recombinations.num_constraints(bsplines))
+		nseg = length(t)-1
+		pts = Vector{Vector{Float64}}(undef,nseg)
+		Bw = Vector{Matrix{Float64}}(undef,nseg)
+		inds = Vector{UnitRange{Int64}}(undef,nseg)
+		for m = 1:nseg
+			ilast = m - ioff + k - 1
+			inds[m] = (ilast-k+1):ilast
+			pts[m] = 0.5*( (t[m+1]-t[m])*quadpoints .+ (t[m+1]+t[m]) )
+			ws = 0.5*(t[m+1]-t[m])*quadweights
+			Bw[m] = zeros(length(quadpoints),k)
+			for q in eachindex(quadpoints)
+				Bw[m][q,:] .= ws[q].*evaluate_all.(bsplines,pts[m][q],deriv;ileft=ilast)[2][end:-1:1]
+			end
+		end
+		return (pts,Bw,inds)
 	end
 
-	function apply_poisson1_spttm_nobconds(X::Array{Float64,3},GalerkinMatrices::GalerkinMatrices3D)
-		Nx = size(GalerkinMatrices.Mcomp1_00)[1]
-		Ny = size(GalerkinMatrices.Mcomp2_00)[1]
-		Nz = size(GalerkinMatrices.Mcomp3_00)[1]
-	    Mx = view(GalerkinMatrices.Mcomp1_00, 2:Nx-1, 2:Nx-1)
-	    My = view(GalerkinMatrices.Mcomp2_00, 2:Ny-1, 2:Ny-1)
-	    Mz = view(GalerkinMatrices.Mcomp3_00, 2:Nz-1, 2:Nz-1)
-	    S1x = view(GalerkinMatrices.Mcomp1_11, 2:Nx-1, 2:Nx-1)
-	    S1y = view(GalerkinMatrices.Mcomp2_11, 2:Ny-1, 2:Ny-1)
-	    S1z = view(GalerkinMatrices.Mcomp3_11, 2:Nz-1, 2:Nz-1)
+	# Multithreaded version of integrate_bsplines_gaussquad2 writing into the preallocated array 'output'
+	# (same quadrature, same result up to round-off). The (y2,z2) knot-segment pairs are distributed over the
+	# threads; segment pairs processed at the same time are coloured by (m4 mod k4, m5 mod k5), so that they
+	# write to disjoint index blocks of 'output'. Assumes bases without boundary conditions (no recombination)
+	function integrate_bsplines_gaussquad2_threaded!(output::AbstractArray{Float64,5},integfunc::Function,bsplines::NTuple{5,RecombinedBSplineBasis},quadpoints::NTuple{5,Vector{Float64}},quadweights::NTuple{5,Vector{Float64}},derivs::NTuple{5,BSplineKit.Derivative};
+	                                                 progress::Bool=false)
+		segs = ntuple(d->_segment_quadrature(bsplines[d],quadpoints[d],quadweights[d],derivs[d]),5)
+		@assert size(output) == ntuple(d->bsplines[d].B.N,5) "[ERROR] output has the wrong size (bases with boundary conditions are not supported)"
+		nsegs = ntuple(d->length(segs[d][1]),5)
+		ks = ntuple(d->order(bsplines[d]),5)
+		nq = ntuple(d->length(quadpoints[d]),5)
+		fill!(output,0.0)
 
-	    Y = apply_poisson1_spttm(X,Mx,My,Mz,S1x,S1y,S1z)
-	    return Y
-	end
-
-	function apply_poisson1_spttm(X::Array{Float64,3},Mx::AbstractArray{Float64},My::AbstractArray{Float64},Mz::AbstractArray{Float64},
-								  S1x::AbstractArray{Float64},S1y::AbstractArray{Float64},S1z::AbstractArray{Float64},)
-
-	    Y = mySplines.spttm(X,S1x,My,Mz) .+ mySplines.spttm(X,Mx,S1y,Mz) .+ mySplines.spttm(X,Mx,My,S1z)
-	    return Y
-	end
-
-	function apply_poisson1_tenop_bconds(X::Array{Float64,3},GalerkinMatrices::GalerkinMatrices3D)
-	    Mx = GalerkinMatrices.Mcomp1_00
-	    My = GalerkinMatrices.Mcomp2_00
-	    Mz = GalerkinMatrices.Mcomp3_00
-	    S1x = GalerkinMatrices.Mcomp1_11
-	    S1y = GalerkinMatrices.Mcomp2_11
-	    S1z = GalerkinMatrices.Mcomp3_11
-
-		Y = apply_poisson1_tenop(X,Mx,My,Mz,S1x,S1y,S1z)
-	    return Y
+		ncolours = ks[4]*ks[5]
+		done = Threads.Atomic{Int}(0)
+		ntotal = nsegs[4]*nsegs[5]
+		for colour = 0:ncolours-1
+			c4 = colour % ks[4]; c5 = colour ÷ ks[4]
+			pairs = [(m4,m5) for m5 in 1:nsegs[5] for m4 in 1:nsegs[4] if (m4-1) % ks[4] == c4 && (m5-1) % ks[5] == c5]
+			Threads.@threads for (m4,m5) in pairs
+				(y2s,By2,i4inds) = (segs[4][1][m4],segs[4][2][m4],segs[4][3][m4])
+				(z2s,Bz2,i5inds) = (segs[5][1][m5],segs[5][2][m5],segs[5][3][m5])
+				integrand = zeros(nq)
+				temp = zeros(ks)
+				for m3 = 1:nsegs[3]
+					(x2s,Bx2,i3inds) = (segs[3][1][m3],segs[3][2][m3],segs[3][3][m3])
+					for m2 = 1:nsegs[2]
+						(y1s,By1,i2inds) = (segs[2][1][m2],segs[2][2][m2],segs[2][3][m2])
+						for m1 = 1:nsegs[1]
+							(x1s,Bx1,i1inds) = (segs[1][1][m1],segs[1][2][m1],segs[1][3][m1])
+							integrand .= integfunc(x1s,y1s,x2s,y2s,z2s)
+							TensorOperations.@tensor temp[k1,k2,k3,k4,k5] = integrand[l1,l2,l3,l4,l5] * Bx1[l1,k1] * By1[l2,k2] * Bx2[l3,k3] * By2[l4,k4] * Bz2[l5,k5]
+							@views output[i1inds,i2inds,i3inds,i4inds,i5inds] .+= temp
+						end
+					end
+				end
+				n = Threads.atomic_add!(done,1) + 1
+				if progress && (n % max(1,ntotal÷20) == 0)
+					println("    $(round(100*n/ntotal,digits=1)) % of the knot-segment pairs done"); flush(stdout)
+				end
+			end
+		end
+		return output
 	end
 
 	function apply_poisson1_tenop_nobconds(X::Array{Float64,3},GalerkinMatrices::GalerkinMatrices3D)
@@ -1297,64 +762,6 @@ module mySplines
 			               (X[m1,m2,m3] * Mx[n1,m1] * S1y[n2,m2] * Mz[n3,m3]) +
 			               (X[m1,m2,m3] * Mx[n1,m1] * My[n2,m2] * S1z[n3,m3])
 		end
-	    return Y
-	end
-
-	function apply_poisson1_tenopopt_bconds(X::Array{Float64,3},GalerkinMatrices::GalerkinMatrices3D)
-	    Mx = GalerkinMatrices.Mcomp1_00
-	    My = GalerkinMatrices.Mcomp2_00
-	    Mz = GalerkinMatrices.Mcomp3_00
-	    S1x = GalerkinMatrices.Mcomp1_11
-	    S1y = GalerkinMatrices.Mcomp2_11
-	    S1z = GalerkinMatrices.Mcomp3_11
-
-		Y = apply_poisson1_tenopopt(X,Mx,My,Mz,S1x,S1y,S1z)
-	    return Y
-	end
-
-	function apply_poisson1_tenopopt_nobconds(X::Array{Float64,3},GalerkinMatrices::GalerkinMatrices3D)
-		Nx = size(GalerkinMatrices.Mcomp1_00)[1]
-		Ny = size(GalerkinMatrices.Mcomp2_00)[1]
-		Nz = size(GalerkinMatrices.Mcomp3_00)[1]
-	    Mx = view(GalerkinMatrices.Mcomp1_00, 2:Nx-1, 2:Nx-1)
-	    My = view(GalerkinMatrices.Mcomp2_00, 2:Ny-1, 2:Ny-1)
-	    Mz = view(GalerkinMatrices.Mcomp3_00, 2:Nz-1, 2:Nz-1)
-	    S1x = view(GalerkinMatrices.Mcomp1_11, 2:Nx-1, 2:Nx-1)
-	    S1y = view(GalerkinMatrices.Mcomp2_11, 2:Ny-1, 2:Ny-1)
-	    S1z = view(GalerkinMatrices.Mcomp3_11, 2:Nz-1, 2:Nz-1)
-
-		Y = apply_poisson1_tenopopt(X,Mx,My,Mz,S1x,S1y,S1z)
-	    return Y
-	end
-
-	function apply_poisson1_tenopopt(X::Array{Float64,3},Mx::AbstractMatrix{Float64},My::AbstractMatrix{Float64},Mz::AbstractMatrix{Float64},
-									 S1x::AbstractMatrix{Float64},S1y::AbstractMatrix{Float64},S1z::AbstractMatrix{Float64})
-		TensorOperations.@tensoropt begin	
-			Y[n1,n2,n3] := (X[m1,m2,m3] * S1x[n1,m1] * My[n2,m2] * Mz[n3,m3]) +
-			               (X[m1,m2,m3] * Mx[n1,m1] * S1y[n2,m2] * Mz[n3,m3]) +
-			               (X[m1,m2,m3] * Mx[n1,m1] * My[n2,m2] * S1z[n3,m3])
-		end
-	    return Y
-	end
-
-	function apply_poisson2(X::Array{Float64,3},GalerkinMatrices::GalerkinMatrices3D)
-	    (N1,N2,N3) = size(X)
-	    dimens = [N1,N2,N3]
-	    Lx = GalerkinMatrices.Lcomp1_00
-	    Ly = GalerkinMatrices.Lcomp2_00
-	    Lz = GalerkinMatrices.Lcomp3_00
-	    Sx = GalerkinMatrices.Mcomp1_11
-	    Sy = GalerkinMatrices.Mcomp2_11
-	    Sz = GalerkinMatrices.Mcomp3_11
-
-	    Y = zeros((N1,N2,N3))
-	    rowind = [1]; colinds = [2,3]
-	    Y = Y .+ matten( Lx\(Sx*(Lx'\tenmat(X,row=rowind,col=colinds))), rowind,colinds,dimens)
-	    rowind = [2]; colinds = [1,3]
-	    Y = Y .+ matten(Ly\(Sy*(Ly'\tenmat(X,row=rowind,col=colinds))), rowind,colinds,dimens)
-	    rowind = [3]; colinds = [1,2]
-	    Y = Y .+ matten(Lz\(Sz*(Lz'\tenmat(X,row=rowind,col=colinds))), rowind,colinds,dimens)
-
 	    return Y
 	end
 
@@ -1400,46 +807,4 @@ module mySplines
 	end
 
 	# CG for 4D arrays
-	function conjugate_gradient(x0::AbstractArray{Float64,4},b::AbstractArray{Float64,4},GalerkinMatrices::GalerkinMatrices3D;apply_operator=apply_poisson1_tenop_nobconds::Function,tol=1e-9::Float64,maxiters=500::Int64)
-	    (N1,N2,N3,r) = size(x0)
-	    xi = zeros((N1,N2,N3,r))
-	    conjugate_gradient!(xi,x0,b,GalerkinMatrices;apply_operator=apply_operator,tol=tol,maxiters=maxiters)
-		return xi
-	end
-
-	function conjugate_gradient!(xi::AbstractArray{Float64,4},x0::AbstractArray{Float64,4},b::AbstractArray{Float64,4},GalerkinMatrices::GalerkinMatrices3D;apply_operator=apply_poisson1_tenop_nobconds::Function,tol=1e-9::Float64,maxiters=500::Int64)
-	    (N1,N2,N3,r) = size(x0)
-	    NDom = N1*N2*N3
-	    iters = zeros(Int64,(r))
-	    for k = 1:r
-	        Ax0 = apply_operator(x0[:,:,:,k],GalerkinMatrices)
-	        ri = reshape(b[:,:,:,k] .- Ax0,(NDom,))
-	        di = zeros((NDom,))
-	        betai = 0.0
-	        i = 0
-	        while i < maxiters
-	            di = ri .+ betai*di
-	            di_reshp = reshape(di,(N1,N2,N3))
-	            Adi = reshape(apply_operator(di_reshp,GalerkinMatrices),(NDom,))
-	            riri = dot(ri,ri)
-	            alphai = riri/dot(di,Adi)
-	            xi[:,:,:,k] .= xi[:,:,:,k] .+ alphai*di_reshp
-	            ri = ri .- alphai*Adi
-	            ri_reshp = reshape(ri,(N1,N2,N3))
-	            Ari = reshape(apply_operator(ri_reshp,GalerkinMatrices),(NDom,))
-	            error = sqrt(dot(ri,Ari))
-	            if error < tol
-	                #println("Converged after $(i) iterations")
-	                break
-	            end
-	            betai = dot(ri,ri)/riri
-	            i = i + 1
-	        end
-	        iters[k] = i
-	        if i == maxiters
-	            println("Error: CG failed to converge within $(maxiters) iterations!")
-	        end
-	    end
-	end
-
 end

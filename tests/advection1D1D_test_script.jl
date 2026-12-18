@@ -2,22 +2,24 @@ using PyPlot
 using LinearAlgebra
 using SparseArrays
 using TensorToolbox
+using TensorOperations
 using FFTW
 using BSplineKit
 using Polynomials
 using SpecialPolynomials
 using Trapz
 using Test
+using JLD
 include("./../structs.jl")
 include("./../fourier.jl")
 include("./../splines.jl")
-include("./../initialize.jl")
-include("./../derivatives.jl")
 include("./../innerproducts.jl")
 include("./../coefficients.jl")
 include("./../helperfuncs.jl")
+include("./../initialize.jl")
+include("./../inhomodirichlet.jl")
 include("./../twoparticle3D.jl")
-include("./../../functions/integrators.jl")
+include("./../integrators.jl")
 
 function run_simulation(f::Structs.fSVD,rhs_step::Function,Nt::Int64,dt::Float64,timeInteg::Function)
 

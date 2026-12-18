@@ -11,6 +11,7 @@ module DynLowRankTests
     using ..mySplines
     using ..Initialize
     using ..InnerProducts
+    using ..InhomoDirichlet
     using ..Coefficients
     using ..TwoParticle
     using ..Integrators

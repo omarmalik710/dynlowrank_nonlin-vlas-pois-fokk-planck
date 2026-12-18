@@ -1,5 +1,3 @@
-#using OpenSSL_jll
-#using Plot
 using BSplineKit
 using LinearAlgebra
 using TensorToolbox
@@ -101,13 +99,10 @@ numThreadsFFTW = 4
 BLAS.set_num_threads(numThreadsBLAS)
 FFTW.set_num_threads(numThreadsFFTW)
 
-truncsvd_tol = 1e-6
-cg_tol = 1e-5
+cg_tol = 1e-5 # the tolerance truncsvd_tol of the rank truncation is set for each test case below
 cg_maxiters = 500
 apply_sylvester_nobconds = mySplines.apply_poisson1_tenop_nobconds
 integrator = Integrators.rungekutta_ssp
-rosbluth_derivs = false
-hess_symm = true
 adaptive_rank = true
 
 v_max = 8.0; v_min = -v_max
@@ -115,30 +110,35 @@ vx_min = v_min; vx_max = v_max
 vy_min = v_min; vy_max = v_max
 vz_min = v_min; vz_max = v_max
 
-#N = 16
 Nx = 32
 Ny = 32
 Nz = 32
-#Nv_knots = 30
-Nvx_knots = 59
-Nvy_knots = 59
-Nvz_knots = 59
+Nvx_knots = 29
+Nvy_knots = 29
+Nvz_knots = 29
 splineorder = 3
 splineorder_vx = splineorder
 splineorder_vy = splineorder
 splineorder_vz = splineorder
 rMu = 2
+# Prefactor of the collision term, knudsInv = 4π/Kn, i.e. 4*pi corresponds to Kn = 1 and 0.0 to the collisionless case.
+# The solver computes the Rosenbluth potentials from Δφ = f and Δψ = φ, whereas the paper has Δφ = 4πf. The collision
+# term is linear in φ and ψ, so that the factor 4π included here effectively gives the potentials of the paper
 knudsInv = 4*pi
+save_interval = 50 # number of time steps after which the results are saved
 
 ### Test cases ###
-# 0: Sum of two gaussians
-# 1: linear Landau damping
+# 0: relaxation of a sum of two gaussians to equilibrium (Experiment 1)
+# 1: linear Landau damping (Experiment 2)
 # 2: non-linear Landau damping
 # 3: two-stream instability
+# 4: two-stream instability in v_x and v_y (Experiment 3)
 testcase = 1
 if testcase == 0
     testname = "equilibrium"
-    time_final = 80
+    truncsvd_tol = 1e-6
+    time_final = 250
+    save_interval = 100
     dt_approx = 0.02
     Nt = Int64(ceil(time_final/dt_approx))
     dt = time_final/Nt
@@ -157,13 +157,14 @@ if testcase == 0
     funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = 0.5*(Initialize.compute_fv1(vx.-u1x,vy.-u1y,vz.-u1z,mMu) .+ Initialize.compute_fv1(vx.-u2x,vy.-u2y,vz.-u2z,mMu))
 
 elseif testcase == 1
-    testname = "linear-landau-damping"
+    testname = "linear-landau-damping3D"
+    truncsvd_tol = 1e-5
     time_final = 10
     dt_approx = 0.005
     Nt = Int64(ceil(time_final/dt_approx))
     dt = time_final/Nt
 
-    mMu = 1.0; kapMu = -1; aMu = 1.0; bMu = aMu; cMu = aMu; alphaMu = 0.01; betaMu = 0.0; gammaMu = 0.0;
+    mMu = 1.0; kapMu = -1; aMu = 1.0; bMu = aMu; cMu = aMu; alphaMu = 0.01; betaMu = alphaMu; gammaMu = alphaMu;
 
     x_min = 0.0; x_max = 2*pi/aMu
     y_min = 0.0; y_max = 2*pi/bMu
@@ -176,6 +177,7 @@ elseif testcase == 1
 
 elseif testcase == 2
     testname = "nonlinear-landau-damping"
+    truncsvd_tol = 1e-6
     time_final = 40
     dt_approx = 0.005
     Nt = Int64(ceil(time_final/dt_approx))
@@ -194,6 +196,7 @@ elseif testcase == 2
 
 elseif testcase == 3
     testname = "two-stream-instability"
+    truncsvd_tol = 1e-6
     time_final = 40
     dt_approx = 0.01
     Nt = Int64(ceil(time_final/dt_approx))
@@ -211,13 +214,14 @@ elseif testcase == 3
     funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv2(vx,vy,vz,mMu)
 
 elseif testcase == 4
-    testname = "two-stream-instability_einkemmer"
+    testname = "two-stream-instability_einkemmer2D"
+    truncsvd_tol = 1e-5
     time_final = 40
     dt_approx = 0.01
     Nt = Int64(ceil(time_final/dt_approx))
     dt = time_final/Nt
 
-    mMu = 1.0; kapMu = -1; aMu = 0.2; bMu = aMu; cMu = aMu; alphaMu = 0.001; betaMu = 0.0; gammaMu = 0.0;
+    mMu = 1.0; kapMu = -1; aMu = 0.2; bMu = aMu; cMu = aMu; alphaMu = 0.001; betaMu = alphaMu; gammaMu = 0.0;
 
     x_min = 0.0; x_max = 2*pi/aMu
     y_min = 0.0; y_max = 2*pi/bMu
@@ -225,16 +229,15 @@ elseif testcase == 4
 
     xdomain = Initialize.init_domain_period(x_min,x_max,Nx,y_min,y_max,Ny,z_min,z_max,Nz)
 
-    ux = 2.4; uy = 0.0; uz = 0.0
+    ux = 2.4; uy = ux; uz = 0.0
     funcx(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alphaMu,betaMu,gammaMu,aMu,bMu,cMu)
     funcv(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = Initialize.compute_fv3(vx,vy,vz,ux,uy,uz,mMu)
 
 else
-    println("Please choose a test case from 0 to 3. Current value = $(testcase)") 
+    println("Please choose a test case from 0 to 4. Current value = $(testcase)") 
     exit()
 end
 
-#Nt = 1
 try
     global Nstart = parse(Int64,ARGS[1])
     global Nend = parse(Int64,ARGS[2])
@@ -307,25 +310,10 @@ vy_eval = collect(v_min:dvy_eval:v_max)
 vz_eval = collect(v_min:dvz_eval:v_max)
 vs_eval = (vx_eval,vy_eval,vz_eval)
 
-boundtensors_loadpath = "saveddata/boundarytensors_oldgaussquadpts"
-rosbluth_text = ""
-if !rosbluth_derivs
-    rosbluth_text = "rosbluth"
-    #(BoundaryTensorsPhi,BoundaryTensorsPsi) = InhomoDirichlet.load_boundarytensors_rosbluth(BSplines_v,boundtensors_loadpath,splineorder,v_max)
-    (BoundaryTensorsPhi,BoundaryTensorsPsi) = InhomoDirichlet.load_boundarytensors_rosbluth_symm(BSplines_v,boundtensors_loadpath,splineorder,v_max)
-elseif hess_symm
-    rosbluth_text = "rosbluthderivs_symm"
-    BoundaryTensorsPhi = InhomoDirichlet.load_boundarytensors_gradphi_symm(BSplines_v,boundtensors_loadpath,splineorder,v_max)
-    BoundaryTensorsPsi = InhomoDirichlet.load_boundarytensors_hesspsi_symm(BSplines_v,boundtensors_loadpath,splineorder,v_max)
-else
-    rosbluth_text = "rosbluthderivs_nosymm"
-    BoundaryTensorsPhi = InhomoDirichlet.load_boundarytensors_gradphi(BSplines_v,boundtensors_loadpath,splineorder,v_max)
-    BoundaryTensorsPsi = InhomoDirichlet.load_boundarytensors_hesspsi(BSplines_v,boundtensors_loadpath,splineorder,v_max)
-end
-#BoundaryTensorsPhi = Nothing()
-#BoundaryTensorsPsi = Nothing()
-#BoundaryTensorsGradPhi = Nothing()
-#BoundaryTensorsHessPsi = Nothing()
+# Directories of the precomputed boundary tensors and of the saved data (adapt, or set the environment variables)
+boundtensors_loadpath = get(ENV,"BOUNDARYTENSOR_DIR",joinpath(@__DIR__,"saveddata","boundarytensors"))
+saveddata_path = get(ENV,"SAVEDDATA_DIR",joinpath(@__DIR__,"saveddata"))
+(BoundaryTensorsPhi,BoundaryTensorsPsi) = InhomoDirichlet.load_boundarytensors_rosbluth_symm(BSplines_v,boundtensors_loadpath,splineorder,v_max)
 
 EvaluationMatrices_v = mySplines.compute_evaluation_matrices(vx_eval,vy_eval,vz_eval,BSplines_v)
 GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
@@ -343,11 +331,11 @@ b0vy = SplinesDLRintegs_v.b0comp2
 b0vz = SplinesDLRintegs_v.b0comp3
 
 if adaptive_rank
-    global savepath = "saveddata/$(testname)_$(rosbluth_text)_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi"
-    loadpath = "saveddata/$(testname)_$(rosbluth_text)_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi"
+    global savepath = "$(saveddata_path)/$(testname)_rosbluth_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(truncsvd_tol)_tolcg$(cg_tol)"
+    loadpath = "$(saveddata_path)/$(testname)_rosbluth_adaptrank_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(truncsvd_tol)_tolcg$(cg_tol)"
 else
-    global savepath = "saveddata/$(testname)_$(rosbluth_text)_rank$(rMu)_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi"
-    loadpath = "saveddata/$(testname)_$(rosbluth_text)_rank$(rMu)_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi"
+    global savepath = "$(saveddata_path)/$(testname)_rosbluth_rank$(rMu)_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(truncsvd_tol)_tolcg$(cg_tol)"
+    loadpath = "$(saveddata_path)/$(testname)_rosbluth_rank$(rMu)_order$(splineorder)_vmax$(v_max)_Nx$(Nx)$(Ny)$(Nz)_Nvknots$(Nvx_knots)$(Nvy_knots)$(Nvz_knots)_T$(time_final)_dt$(dt)_knudsInv$(knudsInv/pi)pi_tolrank$(truncsvd_tol)_tolcg$(cg_tol)"
 end
 timestamps_pathtext = "timestamps"
 energy_fMu_pathtext = "energy_fMu"
@@ -379,27 +367,19 @@ try
     global ranks = load("$(loadpath)/$(ranks_pathtext).jld")["data"]
     global Ncheckpoint = load("$(loadpath)/$(Ncheckpoint_pathtext).jld")["data"]
 catch
-    global timestamps = collect(0:50:Nt)
+    global timestamps = collect(0:save_interval:Nt)
     timestamps[1] = 1
     global num_timestamps = length(timestamps)
     save("$(savepath)/$(timestamps_pathtext).jld","data",timestamps)
     global Nstart = 1
     global Ncheckpoint = 1
 
-    global fMuInit_svd = Initialize.compute_fInit_svd(xdomain,vdomain,rMu,funcx,funcv,bsplines3,quadpoints3,quadweights3,GalerkinMatrices_v,kapMu,mMu;rosbluth_derivs=rosbluth_derivs,hess_symm=hess_symm)
+    global fMuInit_svd = Initialize.compute_fInit_svd(xdomain,vdomain,rMu,funcx,funcv,bsplines3,quadpoints3,quadweights3,GalerkinMatrices_v,kapMu,mMu)
     global fMu = deepcopy(fMuInit_svd)
     global fMu_vprojcoefs_timestamps = zeros((Nvx,Nvy,Nvz,num_timestamps))
     global fMu_xvprojcoefs_timestamps = zeros((Nx,Nvx,Nvy,num_timestamps))
-    if !rosbluth_derivs
-        global PhiMu_vProjCoefs_timestamps = Array{AbstractArray{Float64,3}}(undef,num_timestamps)
-        global PsiMu_vProjCoefs_timestamps = Array{AbstractArray{Float64,3}}(undef,num_timestamps)
-    elseif hess_symm
-        global PhiMu_vProjCoefs_timestamps = Array{Structs.GradPhiCoefs}(undef,num_timestamps)
-        global PsiMu_vProjCoefs_timestamps = Array{Structs.HessPsiCoefs_Symm}(undef,num_timestamps)
-    else
-        global PhiMu_vProjCoefs_timestamps = Array{Structs.GradPhiCoefs}(undef,num_timestamps)
-        global PsiMu_vProjCoefs_timestamps = Array{Structs.HessPsiCoefs_NoSymm}(undef,num_timestamps)
-    end
+    global PhiMu_vProjCoefs_timestamps = Array{AbstractArray{Float64,3}}(undef,num_timestamps)
+    global PsiMu_vProjCoefs_timestamps = Array{AbstractArray{Float64,3}}(undef,num_timestamps)
     global energy_fMu_Esq = zeros((3,Nt+1))
     energy_fMu_Esq[:,1] = HelperFuncs.computeEnergy(fMu,xdomain,SplinesDLRintegs_v,FourierCoefsPoisson_x)
     global energy_fMu = zeros((Nt+1,))
@@ -424,7 +404,7 @@ if adaptive_rank
 else
     updatefMu_step!(fMu_out::Structs.fSVD3D,fMu_in::Structs.fSVD3D,timeInteg_in::Function,dt_in::Float64) = TwoParticle.updatef_BUG_fixedrank!(fMu_out,fMu_in,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_XVupdate,ConjGradParams_Supdate,timeInteg_in,dt_in,knudsInv)
 end
-@time run_simulation_FokkPlank_3DBUG!(fMu_fin,fMu,updatefMu_step!,xdomain,SplinesDLRintegs_v,GalerkinMatrices_v,FourierCoefsPoisson_x,Nt,Nstart,Nend,dt,integrator,timestamps,energy_fMu,energy_fMu_Esq,fMu_vprojcoefs_timestamps,fMu_xvprojcoefs_timestamps,PhiMu_vProjCoefs_timestamps,PsiMu_vProjCoefs_timestamps,L2errors,masses,ranks)
+fMu_fin = @time run_simulation_FokkPlank_3DBUG!(fMu_fin,fMu,updatefMu_step!,xdomain,SplinesDLRintegs_v,GalerkinMatrices_v,FourierCoefsPoisson_x,Nt,Nstart,Nend,dt,integrator,timestamps,energy_fMu,energy_fMu_Esq,fMu_vprojcoefs_timestamps,fMu_xvprojcoefs_timestamps,PhiMu_vProjCoefs_timestamps,PsiMu_vProjCoefs_timestamps,L2errors,masses,ranks)
 println("[INFO] Nend = $(Nend)")
 save("$(savepath)/$(timestamps_pathtext).jld","data",timestamps)
 save("$(savepath)/$(energy_fMu_pathtext).jld","data",energy_fMu)

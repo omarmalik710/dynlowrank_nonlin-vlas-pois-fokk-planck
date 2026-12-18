@@ -29,7 +29,7 @@ module TwoParticle
             fMunew.Vcoefs = VMucoefsnew
             fMunew.S = M1Mu*fMu.S*M2Mu'
             CoefsSupdate = compute_coefficients_Supdate(fMunew,FourierCoefsGradient_x,FourierCoefsPoisson_x,SplinesDLRintegs_vMu;advection_v=advection_v)
-            SMunew = updateS(fMunew,CoefsSupdate,integrator,dt,)
+            SMunew = updateS(fMunew,CoefsSupdate,integrator,dt)
             fMunew.S = SMunew
 
             return fMunew
@@ -39,9 +39,10 @@ module TwoParticle
         function updatef_BUG_fixedrank!(fMunew::Structs.fSVD3D,fMu::Structs.fSVD3D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss3D,
                                         GalerkinMatrices_v::mySplines.GalerkinMatrices3D,BoundaryTensorsPhi::InhomoDirichlet.BoundaryTensors3D,BoundaryTensorsPsi::InhomoDirichlet.BoundaryTensors3D,
                                         GalerkinTensors_v::mySplines.GalerkinTensors3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D, ConjGradParams_XVupdate_vMu::mySplines.ConjugateGradientParameters,
-                                        ConjGradParams_Supdate_vMu::mySplines.ConjugateGradientParameters,integrator::Function,dt::Float64,knudsInv::Float64)
+                                        ConjGradParams_Supdate_vMu::mySplines.ConjugateGradientParameters,integrator::Function,dt::Float64,knudsInv::Float64;
+                                        advection_v=("off","off","off")::NTuple{3,String})
 
-            (CoefsXupdate,CoefsVupdate) = compute_coefficients_XVupdate(fMu,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_XVupdate_vMu)
+            (CoefsXupdate,CoefsVupdate) = compute_coefficients_XVupdate(fMu,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_XVupdate_vMu;advection_v=advection_v)
             XupdateOutputs = updateX_fixedrank(fMu,FourierCoefsGradient_x,CoefsXupdate,integrator,dt,knudsInv)
             (XMunew,M1Mu) = (XupdateOutputs.U,XupdateOutputs.M)
             VupdateOutputs = updateV_fixedrank(fMu,GalerkinMatrices_v,SplinesDLRintegs_v,CoefsVupdate,integrator,dt,knudsInv)
@@ -51,7 +52,7 @@ module TwoParticle
             fMunew.X = XMunew
             fMunew.Vcoefs = VMucoefsnew
             fMunew.S = M1Mu*fMu.S*M2Mu'
-            CoefsSupdate = compute_coefficients_Supdate(fMunew,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_Supdate_vMu)
+            CoefsSupdate = compute_coefficients_Supdate(fMunew,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_Supdate_vMu;advection_v=advection_v)
             SMunew = updateS(fMunew,CoefsSupdate,integrator,dt,knudsInv)
             fMunew.S = SMunew
         end
@@ -112,24 +113,13 @@ module TwoParticle
         end
 
         # Compute coefficients for X- and V-steps, one-species 3D
-        function compute_coefficients_XVupdate(fMu::Structs.fSVD3D_Rosbluth,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss3D,
+        function compute_coefficients_XVupdate(fMu::Structs.fSVD3D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss3D,
                                                GalerkinMatrices_v::mySplines.GalerkinMatrices3D,BoundaryTensorsPhi::InhomoDirichlet.BoundaryTensors3D_Rosbluth,BoundaryTensorsPsi::InhomoDirichlet.BoundaryTensors3D_Rosbluth,
                                                GalerkinTensors_v::mySplines.GalerkinTensors3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D,ConjGradParams_v::mySplines.ConjugateGradientParameters;
                                                advection_v=("off","off","off")::NTuple{3,String})
 
             phiMucoefs = fMu.phicoefs; psiMucoefs = fMu.psicoefs
             (CoefsXupdate,CoefsVupdate) = compute_coefficients_XVupdate(fMu,phiMucoefs,psiMucoefs,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_v;advection_v=advection_v)
-
-            return (CoefsXupdate,CoefsVupdate)
-        end
-
-        function compute_coefficients_XVupdate(fMu::Structs.fSVD3D_RosbluthDerivs,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss3D,
-                                               GalerkinMatrices_v::mySplines.GalerkinMatrices3D,BoundaryTensorsGradPhi::InhomoDirichlet.BoundaryTensors3D_GradPhi,BoundaryTensorsHessPsi::InhomoDirichlet.BoundaryTensors3D_HessPsi,
-                                               GalerkinTensors_v::mySplines.GalerkinTensors3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D,ConjGradParams_v::mySplines.ConjugateGradientParameters;
-                                               advection_v=("off","off","off")::NTuple{3,String})
-
-            GradPhiMuCoefs = fMu.GradPhiCoefs; HessPsiMuCoefs = fMu.HessPsiCoefs
-            (CoefsXupdate,CoefsVupdate) = compute_coefficients_XVupdate(fMu,GradPhiMuCoefs,HessPsiMuCoefs,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsGradPhi,BoundaryTensorsHessPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_v;advection_v=advection_v)
 
             return (CoefsXupdate,CoefsVupdate)
         end
@@ -147,16 +137,11 @@ module TwoParticle
             e1Mu = InnerProducts.compute_c1_tenop(VMucoefs,VMucoefs,GalerkinMatrices_v,SplinesDLRintegs_v)
             e2Mu = InnerProducts.compute_c2_tenop(VMucoefs,VMucoefs,GalerkinMatrices_v,SplinesDLRintegs_v)
             e6Mu = InnerProducts.compute_c2_tenop(XMu,XMu,FourierCoefsGradient_x)
-            #e1Mu = zeros((3,r,r))
-            #e2Mu = zeros((3,r,r))
-            #e6Mu = zeros((3,r,r))
 
             f0 = Coefficients.compute_f0_tenop(fMu,SplinesDLRintegs_v,FourierCoefsPoisson_x;advection=advection_v)
             f1Mu = InnerProducts.compute_d3_tenop(XMu,XMu,f0)
             f0 = dropdims(f0,dims=5) # size (3,Nx,Ny,Nz)
             f1Mu = dropdims(f1Mu,dims=4) # size (3,rx,rx)
-            #f0 = zeros((3,Nx,Ny,Nz))
-            #f1Mu = zeros((3,r,r))
 
             VMucoefs_in = VMucoefs
             e9Mu_Mu = InnerProducts.compute_d4_tenop(XMu,XMu,XMu)
@@ -165,8 +150,6 @@ module TwoParticle
             e11Mu_Mu = InnerProducts.compute_colltermMuChi_vproj_tenop(VMucoefs_in,e10Mu_Mu)
             g4Mu_Mu = Coefficients.compute_g4_tenop(XMu,XMu,e11Mu_Mu,SMu,SMu)
             g5Mu_Mu = Coefficients.compute_g5_tenop(e10Mu_Mu,e9Mu_Mu,SMu,SMu)
-            #g4Mu_Mu = zeros((Nx,Ny,Nz,r))
-            #g5Mu_Mu = zeros((Nvx-2,Nvy-2,Nvz-2,r))
 
             CoefsXupdate = Structs.CoefficientsXupdate3D(e1Mu,e2Mu,f0,g4Mu_Mu)
             CoefsVupdate = Structs.CoefficientsVupdate3D(e6Mu,f1Mu,g5Mu_Mu)
@@ -191,7 +174,7 @@ module TwoParticle
         end
 
         # Compute coefficients for S-step, one-species 3D
-        function compute_coefficients_Supdate(fMu::Structs.fSVD3D_Rosbluth,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss3D,
+        function compute_coefficients_Supdate(fMu::Structs.fSVD3D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss3D,
                                               GalerkinMatrices_v::mySplines.GalerkinMatrices3D,BoundaryTensorsPhi::InhomoDirichlet.BoundaryTensors3D_Rosbluth,BoundaryTensorsPsi::InhomoDirichlet.BoundaryTensors3D_Rosbluth,
                                               GalerkinTensors_v::mySplines.GalerkinTensors3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D,
                                               ConjGradParams_vMu::mySplines.ConjugateGradientParameters;advection_v=("off","off","off")::NTuple{3,String})
@@ -212,22 +195,16 @@ module TwoParticle
             e1Mu = InnerProducts.compute_c1_tenop(VMucoefs,VMucoefs,GalerkinMatrices_v,SplinesDLRintegs_v)
             e2Mu = InnerProducts.compute_c2_tenop(VMucoefs,VMucoefs,GalerkinMatrices_v,SplinesDLRintegs_v)
             e6Mu = InnerProducts.compute_c2_tenop(XMu,XMu,FourierCoefsGradient_x)
-            #r = size(SMu)[1]
-            #e1Mu = zeros((3,r,r))
-            #e2Mu = zeros((3,r,r))
-            #e6Mu = zeros((3,r,r))
 
             f0 = Coefficients.compute_f0_tenop(fMu,SplinesDLRintegs_v,FourierCoefsPoisson_x;advection=advection_v)
             f1Mu = InnerProducts.compute_d3_tenop(XMu,XMu,f0)
             f1Mu = dropdims(f1Mu,dims=4) # size (3,rx,rx)
-            #f1Mu = zeros((3,r,r))
 
             VMucoefs_in = VMucoefs
             e9Mu_Mu = InnerProducts.compute_d4_tenop(XMu,XMu,XMu)
             compute_rosenbluth_potentials_poiss_zeroinit!(PhiMuCoefs,PsiMuCoefs,VMucoefs,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinMatrices_v,ConjGradParams_vMu)
             e11Mu_Mu = InnerProducts.compute_colltermMuChi_vproj_tenop(VMucoefs_in,PhiMuCoefs,PsiMuCoefs,GalerkinTensors_v)
             g6Mu_Mu = Coefficients.compute_g6_tenop(SMu,SMu,e9Mu_Mu,e11Mu_Mu)
-            #g6Mu_Mu = zeros((r,r))
             CoefsSupdate = Structs.CoefficientsSupdate3D(e1Mu,e2Mu,e6Mu,f1Mu,g6Mu_Mu)
 
             return CoefsSupdate
@@ -348,8 +325,16 @@ module TwoParticle
             return output
         end
 
-        # Update S, 1D and 3D
-        function updateS(fMu::Structs.fSVD,CoefsSupdate::Structs.CoefficientsSupdate,integrator::Function,dt::Float64,knudsInv::Float64)
+        # Update S, 1D (no collision term)
+        function updateS(fMu::Structs.fSVD1D,CoefsSupdate::Structs.CoefficientsSupdate1D,integrator::Function,dt::Float64)
+
+            SMunew = integrator(S_in->Sstep_BUG(S_in,CoefsSupdate,fMu.kap,fMu.m),fMu.S,dt)
+
+            return SMunew
+        end
+
+        # Update S, 3D
+        function updateS(fMu::Structs.fSVD3D,CoefsSupdate::Structs.CoefficientsSupdate3D,integrator::Function,dt::Float64,knudsInv::Float64)
 
             SMu = fMu.S
             kapMu = fMu.kap; mMu = fMu.m
@@ -368,7 +353,7 @@ module TwoParticle
             e2Mu = CoefsXupdate.e2Mu
             f0 = CoefsXupdate.f0
 
-            gradKMu = Derivatives.compute_grad(KMu,FourierCoefsGradient_x) # shape (N,rv)
+            gradKMu = Fourier.compute_grad(KMu,FourierCoefsGradient_x) # shape (N,rv)
             term1 = gradKMu*e1Mu'
             term2 = (KMu.*f0)*e2Mu'
 
@@ -387,7 +372,7 @@ module TwoParticle
             e2Mu = CoefsXupdate.e2Mu
             f0 = PermutedDimsArray(CoefsXupdate.f0,[2,3,4,1]) # shape (Nx,Ny,Nz,3)
 
-            gradKMu = Derivatives.compute_grad(KMu,FourierCoefsGradient_x) # shape (3,Nx,Ny,Nz,rv)
+            gradKMu = Fourier.compute_grad(KMu,FourierCoefsGradient_x) # shape (3,Nx,Ny,Nz,rv)
             term1 = contract(gradKMu,[1,5],e1Mu,[1,3]) # shape (Nx,Ny,Nz,rv)
             for j2 = 1:r
                 KMu_f0[:,:,:,:,j2] = KMu[:,:,:,j2].*f0
@@ -494,7 +479,7 @@ module TwoParticle
         end
 
     ### OTHER FUNCTIONS ###
-    function truncate_singular_values!(f::Structs.fSVD3D_Rosbluth,truncsvd_tol::Float64)
+    function truncate_singular_values!(f::Structs.fSVD3D,truncsvd_tol::Float64)
 
         S = f.S; X = f.X; Vcoefs = f.Vcoefs
         phicoefs = f.phicoefs; psicoefs = f.psicoefs
@@ -508,17 +493,6 @@ module TwoParticle
         f.phicoefs = phicoefstrunc
         f.psicoefs = psicoefstrunc
 
-    end
-
-    function truncate_singular_values(S::Matrix{Float64},X::Array{Float64,4},V::Array{Float64,4},truncsvd_tol::Float64)
-
-        (Strunc,Ptrunc,Qtrunc) = truncate_singular_values(S;tolerance=truncsvd_tol)
-        TensorOperations.@tensor begin
-            Xtrunc[m1,m2,m3,r] := X[m1,m2,m3,s] * Ptrunc[s,r]
-            Vtrunc[n1,n2,n3,r] := V[n1,n2,n3,s] * Qtrunc[s,r]
-        end
-
-        return (Strunc,Xtrunc,Vtrunc)
     end
 
     function truncate_singular_values(S::Matrix{Float64},X::Array{Float64,4},V::Array{Float64,4},phi::Array{Float64,4},psi::Array{Float64,4},truncsvd_tol::Float64)
@@ -598,19 +572,6 @@ module TwoParticle
     psi_kernel(x1::Vector{Float64},y1::Float64,z1::Vector{Float64},x2::Vector{Float64},y2::Vector{Float64},z2::Vector{Float64},epsl::Float64) = permutedims(psi_kernel(x1,z1,y1,x2,z2,y2,epsl),[1,2,3,5,4])
     psi_kernel(x1::Float64,y1::Vector{Float64},z1::Vector{Float64},x2::Vector{Float64},y2::Vector{Float64},z2::Vector{Float64},epsl::Float64) = permutedims(psi_kernel(y1,z1,x1,y2,z2,x2,epsl),[1,2,5,3,4])
 
-    function compute_rosenbluth_potentials_poiss(Vcoefs::Matrix{Float64},GalerkinMatrices_v::mySplines.GalerkinMatrices1D)
-
-        M = GalerkinMatrices_v.M00
-        S = GalerkinMatrices_v.M11
-
-        rhs = M*Vcoefs
-        phicoefs = -S\rhs
-        rhs = M*phicoefs
-        psicoefs = -S\rhs
-
-        return (phicoefs,psicoefs)
-    end
-
     function compute_rosenbluth_potentials_poiss_zeroinit!(PhiCoefs::Structs.RosbluthCoefs,PsiCoefs::Structs.RosbluthCoefs,Vcoefs::Array{Float64,4},BoundTensorsPhi::InhomoDirichlet.BoundaryTensors3D,
                                                            BoundTensorsPsi::InhomoDirichlet.BoundaryTensors3D,GalerkinMatrices::mySplines.GalerkinMatrices3D,ConjGradParams::mySplines.ConjugateGradientParameters)
 
@@ -623,23 +584,6 @@ module TwoParticle
         max_iterations = ConjGradParams.max_iterations
 
         compute_rosenbluth_potentials_poiss!(PhiCoefs,PsiCoefs,Vcoefs,BoundTensorsPhi,BoundTensorsPsi,GalerkinMatrices,phicoefs_init,psicoefs_init,apply_op_phi,apply_op_psi,tolerance,max_iterations)
-    end
-
-    function compute_rosenbluth_potentials_poiss_updateinit!(phicoefs::Array{Float64,4},psicoefs::Array{Float64,4},Vcoefs::Array{Float64,4},BoundTensorsPhi::InhomoDirichlet.BoundaryTensors3D,
-                                                             BoundTensorsPsi::InhomoDirichlet.BoundaryTensors3D,GalerkinMatrices::mySplines.GalerkinMatrices3D,ConjGradParams::mySplines.ConjugateGradientParameters)
-
-        phicoefs_init = ConjGradParams.phicoefs_init
-        psicoefs_init = ConjGradParams.psicoefs_init
-        apply_op_phi = ConjGradParams.apply_operator_phi
-        apply_op_psi = ConjGradParams.apply_operator_psi
-        @assert apply_op_phi == apply_op_psi
-        tolerance = ConjGradParams.tolerance
-        max_iterations = ConjGradParams.max_iterations
-
-        compute_rosenbluth_potentials_poiss!(phicoefs,psicoefs,Vcoefs,BoundTensorsPhi,BoundTensorsPsi,GalerkinMatrices,phicoefs_init,psicoefs_init,apply_op_phi,apply_op_psi,tolerance,max_iterations)
-        phicoefs_init = phicoefs
-        psicoefs_init = psicoefs
-        return 
     end
 
     function compute_rosenbluth_potentials_poiss!(phicoefs::Array{Float64,4},psicoefs::Array{Float64,4},Vcoefs::Array{Float64,4},BoundTensorsPhi::InhomoDirichlet.BoundaryTensors3D,BoundTensorsPsi::InhomoDirichlet.BoundaryTensors3D,
@@ -656,16 +600,18 @@ module TwoParticle
 
         # Compute boundary coefficients, store in the boundary entries of phicoefs and psicoefs,
         # then solve the inhomogoneous poisson equations for the inner coefficients.
-        # Note that phicoefs and psicoefs are overwritten
-        factor = -1
+        # Note that phicoefs and psicoefs are overwritten.
+        # The potentials are normalized such that Δφ = f and Δψ = φ, i.e. φ = -1/(4π)∫f(w)/|v-w|dw and ψ = -1/(8π)∫|v-w|f(w)dw.
+        # The potentials of the paper (Δφ = 4πf, Δψ = φ) are 4π times larger; this factor is included in the prefactor
+        # 'knudsInv' = 4π/Kn of the collision term, see MatrixBUG3D_gFP_script.jl
+        factor = -1/(4*pi)
         InhomoDirichlet.compute_boundcoefs!(phicoefs,Vcoefs,BoundTensorsPhi,GalerkinMatrices,factor)
         rhs_ininin = -mySplines.spttm(Vcoefs,M1_in,M2_in,M3_in)
         InhomoDirichlet.solve_inhomogenous_poisson!(phicoefs,rhs_ininin,GalerkinMatrices,phicoefs_init,apply_op_phi,cg_tol,cg_maxiters)
 
-        factor = -1/2
+        factor = -1/(8*pi)
         InhomoDirichlet.compute_boundcoefs!(psicoefs,Vcoefs,BoundTensorsPsi,GalerkinMatrices,factor)
         rhs_ininin = -mySplines.spttm(phicoefs,M1_in,M2_in,M3_in)
         InhomoDirichlet.solve_inhomogenous_poisson!(psicoefs,rhs_ininin,GalerkinMatrices,psicoefs_init,apply_op_psi,cg_tol,cg_maxiters)
     end
-
 end

@@ -6,20 +6,6 @@ module InnerProducts
 	using ..Structs
 	using ..mySplines
 
-	function compute_c0(U1::Matrix{Float64},U2::Matrix{Float64})
-
-		output = U1'*U2
-
-		return output
-	end
-
-	function compute_c0_tentb(U1::Array{Float64,4},U2::Array{Float64,4})
-
-		output = TensorToolbox.contract(U1,[1,2,3],U2,[1,2,3])
-
-		return output
-	end
-
 	function compute_c0_tenop(U1::Array{Float64,4},U2::Array{Float64,4})
 
 		TensorOperations.@tensor begin
@@ -33,16 +19,6 @@ module InnerProducts
 
 		M = GalerkinMatrices.M00
 		output = U1'*(M*U2)
-
-		return output
-	end
-
-	function compute_c0_tentb(U1::Array{Float64,4},U2::Array{Float64,4},GalerkinMatrices::mySplines.GalerkinMatrices3D)
-
-		M1 = GalerkinMatrices.Mcomp1_00
-		M2 = GalerkinMatrices.Mcomp2_00
-		M3 = GalerkinMatrices.Mcomp3_00
-		output = TensorToolbox.contract(U1,[1,2,3],mySplines.spttm(U2,M1,M2,M3),[1,2,3])
 
 		return output
 	end
@@ -63,26 +39,6 @@ module InnerProducts
 
 		b1 = SplinesDLRintegs.b1
 		output = U1'*(b1*U2)
-
-	    return output
-	end
-
-	function compute_c1_tentb(U1::Array{Float64,4},U2::Array{Float64,4},GalerkinMatrices::mySplines.GalerkinMatrices3D,SplinesDLRintegs::mySplines.DynamicalLowRankIntegrals3D)
-
-		r1 = size(U1)[end]
-		r2 = size(U2)[end]
-		output = zeros((3,r1,r2))
-
-		M1 = GalerkinMatrices.Mcomp1_00
-		M2 = GalerkinMatrices.Mcomp2_00
-		M3 = GalerkinMatrices.Mcomp3_00
-		b1_1 = SplinesDLRintegs.b1comp1
-		b1_2 = SplinesDLRintegs.b1comp2
-		b1_3 = SplinesDLRintegs.b1comp3
-
-		output[1,:,:] .= TensorToolbox.contract(U1,mySplines.spttm(U2,b1_1,M2,M3),[1,2,3],[1,2,3])
-		output[2,:,:] .= TensorToolbox.contract(U1,mySplines.spttm(U2,M1,b1_2,M3),[1,2,3],[1,2,3])
-		output[3,:,:] .= TensorToolbox.contract(U1,mySplines.spttm(U2,M1,M2,b1_3),[1,2,3],[1,2,3])
 
 	    return output
 	end
@@ -117,20 +73,6 @@ module InnerProducts
 	    return output
 	end
 
-	function compute_c2_tentb(U1::Array{Float64,4},U2::Array{Float64,4},FourierCoefs3D::Fourier.FourierCoefsGrad3D)
-	
-	    r1 = size(U1)[end]
-	    r2 = size(U2)[end]
-	    output = zeros((3,r1,r2))
-	
-	    gradU2 = Fourier.compute_grad(U2,FourierCoefs3D)
-	    output[1,:,:] .= contract(U1,[1,2,3], gradU2[1,:,:,:,:],[1,2,3])
-	    output[2,:,:] .= contract(U1,[1,2,3], gradU2[2,:,:,:,:],[1,2,3])
-	    output[3,:,:] .= contract(U1,[1,2,3], gradU2[3,:,:,:,:],[1,2,3])
-	
-	    return output
-	end
-
 	function compute_c2_tenop(U1::Array{Float64,4},U2::Array{Float64,4},FourierCoefs3D::Fourier.FourierCoefsGrad3D)
 	
 	    r1 = size(U1)[end]
@@ -151,26 +93,6 @@ module InnerProducts
 
 		b2 = SplinesDLRintegs.b2
 		output = U1'*(b2*U2)
-
-	    return output
-	end
-
-	function compute_c2_tentb(U1::Array{Float64,4},U2::Array{Float64,4},GalerkinMatrices::mySplines.GalerkinMatrices3D,SplinesDLRintegs::mySplines.DynamicalLowRankIntegrals3D)
-
-		r1 = size(U1)[end]
-		r2 = size(U2)[end]
-		output = zeros((3,r1,r2))
-
-		M1 = GalerkinMatrices.Mcomp1_00
-		M2 = GalerkinMatrices.Mcomp2_00
-		M3 = GalerkinMatrices.Mcomp3_00
-		b2_1 = SplinesDLRintegs.b2comp1
-		b2_2 = SplinesDLRintegs.b2comp2
-		b2_3 = SplinesDLRintegs.b2comp3
-
-		output[1,:,:] .= contract(U1,mySplines.spttm(U2,b2_1,M2,M3),[1,2,3],[1,2,3])
-		output[2,:,:] .= contract(U1,mySplines.spttm(U2,M1,b2_2,M3),[1,2,3],[1,2,3])
-		output[3,:,:] .= contract(U1,mySplines.spttm(U2,M1,M2,b2_3),[1,2,3],[1,2,3])
 
 	    return output
 	end
@@ -196,19 +118,6 @@ module InnerProducts
 	    return output
 	end
 
-	function compute_d1(U1::Array{Float64,4},U2::Array{Float64,4},FourierCoefsPoisson::Fourier.FourierCoefsPoiss3D)
-
-		(N1,N2,N3,r1) = size(U1)
-		(_,_,_,r2) = size(U2)
-		eb5 = zeros((3,N1,N2,N3,r1,r2))
-
-		for j = 1:r2
-			eb5[:,:,:,:,:,j] = Fourier.solve_poissonFourier3D(U1.*U2[:,:,:,j],FourierCoefsPoisson)
-		end
-
-		return eb5
-	end
-
 	function compute_d3(U1::Matrix{Float64},U2::Matrix{Float64},e5::Matrix{Float64})
 
 		r1 = size(U1)[end]	
@@ -219,22 +128,6 @@ module InnerProducts
 		for k = 1:r3
 			output[:,:,k] = U1'*(e5[:,k].*U2)
 		end
-
-	    return output
-	end
-
-	function compute_d3_tentb(U1::Array{Float64,4},U2::Array{Float64,4},e5::Array{Float64,5})
-	    
-	    r1 = size(U1)[end]
-	    r2 = size(U2)[end]
-	    r3 = size(e5)[end]
-	    output = zeros((3,r1,r2,r3))
-	
-	    for k = 1:r3
-	        output[1,:,:,k] = TensorToolbox.contract(U1,[1,2,3], (e5[1,:,:,:,k].*U2),[1,2,3])
-	        output[2,:,:,k] = TensorToolbox.contract(U1,[1,2,3], (e5[2,:,:,:,k].*U2),[1,2,3])
-	        output[3,:,:,k] = TensorToolbox.contract(U1,[1,2,3], (e5[3,:,:,:,k].*U2),[1,2,3])
-	    end
 
 	    return output
 	end
@@ -257,13 +150,20 @@ module InnerProducts
 	    return output
 	end
 
-	function apply_tensor_kron_v_tenop(cMu::AbstractMatrix{Float64},cNu::AbstractMatrix{Float64},T::AbstractArray{Float64,3})
+	function compute_d4_tenop(U1::Array{Float64,4},U2::Array{Float64,4},U3::Array{Float64,4})
 
-		TensorOperations.@tensor begin
-			TMuNu_v[k,i1,j1] := T[k,m,l] * cNu[l,j1] * cMu[m,i1]
-		end
+	    r1 = size(U1)[end] 
+	    r2 = size(U2)[end] 
+	    r3 = size(U3)[end] 
+	    output = zeros((r1,r2,r3))
 
-	    return TMuNu_v
+	    for k = 1:r3 
+			TensorOperations.@tensor begin
+	        	output[:,:,k][i,j] = U1[l1,l2,l3,i] * (U2.*U3[:,:,:,k])[l1,l2,l3,j]
+			end
+	    end
+
+	    return output
 	end
 
 	function apply_tensor_kron_v_tenop(cMu::AbstractArray{Float64,4},cNu::AbstractArray{Float64,4},T1::mySplines.AbstractBandedTensor,T2::mySplines.AbstractBandedTensor,T3::mySplines.AbstractBandedTensor)
@@ -282,13 +182,6 @@ module InnerProducts
 										(T2[k2,m2,l2] * cMu[m1,m2,m3,i1]) *
 										T1[k1,m1,l1] )
 		end
-	end
-
-	function apply_tensor_kron_vproj_tenop(cMu::AbstractMatrix{Float64},cNu::AbstractMatrix{Float64},T::AbstractArray{Float64,3})
-		TensorOperations.@tensor begin
-			TMuNu[ip1,i1,j1] := T[k,m,l] * cNu[l,j1] * cMu[m,i1] * cMu[k,ip1]
-		end
-	    return TMuNu
 	end
 
 	function apply_tensor_kron_vproj_tenop(cMu::AbstractArray{Float64,4},cNu::AbstractArray{Float64,4},T1::mySplines.AbstractBandedTensor,T2::mySplines.AbstractBandedTensor,T3::mySplines.AbstractBandedTensor)
@@ -472,18 +365,10 @@ module InnerProducts
 	    return colltermMuChi
 	end
 
-	function compute_colltermMuChi_vproj_tenop(VMucoefs::AbstractMatrix{Float64},colltermMuChi_v::AbstractArray{Float64,3})
-		TensorOperations.@tensor begin
-			colltermMuChi_vproj[ip1,i1,j1] := VMucoefs[k,ip1] * colltermMuChi_v[k,i1,j1] # shape (rMu',rMu,rChi)
-		end
-	    return colltermMuChi_vproj
-	end
-
 	function compute_colltermMuChi_vproj_tenop(VMucoefs::AbstractArray{Float64,4},colltermMuChi_v::AbstractArray{Float64,5})
 		TensorOperations.@tensor begin
 			colltermMuChi_vproj[ip1,i1,j1] := VMucoefs[k1,k2,k3,ip1] * colltermMuChi_v[k1,k2,k3,i1,j1] # shape (rMu',rMu,rChi)
 		end
 	    return colltermMuChi_vproj
 	end
-
 end

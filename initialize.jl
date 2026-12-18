@@ -10,7 +10,8 @@ module Initialize
 
         L = x_max - x_min
         dx = L/N
-        x = collect(x_min:dx:x_max-dx)
+        # Fixed length N: x_min:dx:x_max-dx loses the last point for some N due to rounding
+        x = collect(range(x_min;step=dx,length=N))
         return (x,dx,L)
     end
 
@@ -53,12 +54,6 @@ module Initialize
         return BSplines
     end
 
-    function init_bsplines(v_knots::AbstractVector{Float64},splineorder::Int64,boundconds)
-
-        BSplines = mySplines.compute_bsplines(v_knots,splineorder,boundconds)
-        return BSplines
-    end
-
     function init_bsplines(comp1_min::Float64,comp1_max::Float64,Ncomp1_knots::Int64,splineorder_comp1::Int64,
                            comp2_min::Float64,comp2_max::Float64,Ncomp2_knots::Int64,splineorder_comp2::Int64,
                            comp3_min::Float64,comp3_max::Float64,Ncomp3_knots::Int64,splineorder_comp3::Int64,
@@ -67,14 +62,6 @@ module Initialize
         (comp1_knots,_,_) = _init_bsplines_knots(comp1_min,comp1_max,Ncomp1_knots)
         (comp2_knots,_,_) = _init_bsplines_knots(comp2_min,comp2_max,Ncomp2_knots)
         (comp3_knots,_,_) = _init_bsplines_knots(comp3_min,comp3_max,Ncomp3_knots)
-
-        BSplines = mySplines.compute_bsplines(comp1_knots,comp2_knots,comp3_knots,splineorder_comp1,splineorder_comp2,splineorder_comp3,bconds_comp1,bconds_comp2,bconds_comp3)
-        return BSplines
-    end
-
-    function init_bsplines(comp1_knots::AbstractVector{Float64},splineorder_comp1::Int64,bconds_comp1,
-                           comp2_knots::AbstractVector{Float64},splineorder_comp2::Int64,bconds_comp2,
-                           comp3_knots::AbstractVector{Float64},splineorder_comp3::Int64,bconds_comp3)
 
         BSplines = mySplines.compute_bsplines(comp1_knots,comp2_knots,comp3_knots,splineorder_comp1,splineorder_comp2,splineorder_comp3,bconds_comp1,bconds_comp2,bconds_comp3)
         return BSplines
@@ -110,81 +97,12 @@ module Initialize
         return vdomain
     end
 
-    #function init_dynlowrank_coefs(fMu::Structs.fSVD3D)
-    #    XMu = fMu.X
-    #    VMucoefs = fMu.Vcoefs
-
-    #    (Nx,Ny,Nz,r1) = size(XMu)
-    #    (Nvx,Nvy,Nvz,r2) = size(VMucoefs)
-
-    #    @assert r1 == r2
-
-    #    e1Mu = zeros((3,r2,r2))
-    #    e2Mu = zeros((3,r2,r2))
-    #    f0 = zeros((3,Nx,Ny,Nz))
-    #    e11Mu = zeros((r2,r2,r2))
-    #    g0Mu = zeros((Nx,Ny,Nz,r2))
-    #    CoefsXupdate = Structs.CoefficientsXupdate3D_oneColl(e1Mu,e2Mu,f0,e11Mu,g0Mu)
-
-    #    e6Mu = zeros((3,r1,r1))
-    #    f1Mu = zeros((3,r1,r1))
-    #    e9Mu = zeros((r1,r1,r1))
-    #    e10Mu = zeros((Nvx,Nvy,Nvz,r1,r1))
-    #    g1Mu = zeros((Nvx,Nvy,Nvz,r1))
-    #    CoefsVupdate = Structs.CoefficientsVupdate3D_oneColl(e6Mu,f1Mu,e9Mu,e10Mu,g1Mu)
-
-    #    g2Mu = zeros((r1,r2))
-    #    CoefsSupdate = Structs.CoefficientsSupdate3D_oneColl(e1Mu,e2Mu,e6Mu,f1Mu,e9Mu,e11Mu,g2Mu)
-
-    #    return(CoefsXupdate,CoefsVupdate,CoefsSupdate)
-    #end
-
-    function reinit_rosbluth!(f::Structs.fSVD3D_Rosbluth)
+    function reinit_rosbluth!(f::Structs.fSVD3D)
         Vcoefs = f.Vcoefs
         (N1,N2,N3,r) = size(Vcoefs)
 
         f.phicoefs = zeros((N1,N2,N3,r))
         f.psicoefs = zeros((N1,N2,N3,r))
-    end
-
-    function reinit_rosbluth!(f::Structs.fSVD3D_RosbluthDerivs)
-        Vcoefs = f.Vcoefs
-        (N1,N2,N3,r) = size(Vcoefs)
-
-        HessPsiCoefs = f.HessPsiCoefs
-        if typeof(HessPsiCoefs) == Structs.HessPsiCoefs_Symm
-            (GradPhiCoefs_reinit,HessPsiCoefs_reinit) = init_rosbluthderivs(N1,N2,N3,r;hess_symm=true)
-        else
-            (GradPhiCoefs_reinit,HessPsiCoefs_reinit) = init_rosbluthderivs(N1,N2,N3,r;hess_symm=false)
-        end
-
-        f.GradPhiCoefs = GradPhiCoefs_reinit
-        f.HessPsiCoefs = HessPsiCoefs_reinit
-    end
-
-    function init_rosbluthderivs(N1::Int64,N2::Int64,N3::Int64,r::Int64;hess_symm=true::Bool)
-
-        gradphi1coefs = zeros((N1,N2,N3,r))
-        gradphi2coefs = zeros((N1,N2,N3,r))
-        gradphi3coefs = zeros((N1,N2,N3,r))
-        GradPhiCoefs = Structs.GradPhiCoefs(gradphi1coefs,gradphi2coefs,gradphi3coefs)
-
-        if hess_symm
-            hesspsi11coefs = zeros((N1,N2,N3,r)); hesspsi12coefs = zeros((N1,N2,N3,r)); hesspsi13coefs = zeros((N1,N2,N3,r))
-            hesspsi22coefs = zeros((N1,N2,N3,r)); hesspsi23coefs = zeros((N1,N2,N3,r))
-            hesspsi33coefs = zeros((N1,N2,N3,r))
-            HessPsiCoefs = Structs.HessPsiCoefs_Symm(hesspsi11coefs,hesspsi12coefs,hesspsi13coefs,
-                                                     hesspsi22coefs,hesspsi23coefs,hesspsi33coefs)
-        else
-            hesspsi11coefs = zeros((N1,N2,N3,r));  hesspsi12coefs = zeros((N1,N2,N3,r));  hesspsi13coefs = zeros((N1,N2,N3,r));
-            hesspsi21coefs = zeros((N1,N2,N3,r));  hesspsi22coefs = zeros((N1,N2,N3,r));  hesspsi23coefs = zeros((N1,N2,N3,r));
-            hesspsi31coefs = zeros((N1,N2,N3,r));  hesspsi32coefs = zeros((N1,N2,N3,r));  hesspsi33coefs = zeros((N1,N2,N3,r));
-            HessPsiCoefs = Structs.HessPsiCoefs_NoSymm(hesspsi11coefs,hesspsi12coefs,hesspsi13coefs,
-                                                       hesspsi21coefs,hesspsi22coefs,hesspsi23coefs,
-                                                       hesspsi31coefs,hesspsi32coefs,hesspsi33coefs)
-        end
-
-        return (GradPhiCoefs,HessPsiCoefs)
     end
 
     function compute_fInit(x::Vector{Float64},v::Vector{Float64},funcx::Function,funcv::Function)
@@ -193,16 +111,6 @@ module Initialize
         fv = funcv.(v)
 
         fInit = fx.*fv'
-        return fInit
-    end
-
-    function compute_fInit(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64},vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64},
-                           funcx::Function,funcv::Function)
-
-        fx = funcx(x,y,z)
-        fv = funcv(vx,vy,vz)
-
-        fInit = fx .* reshape(fv,(1,1,1,size(fv)...))
         return fInit
     end
 
@@ -233,26 +141,21 @@ module Initialize
     function compute_fInit_svd(xdomain::Structs.xDomain3D,vdomain::Structs.vDomain3D,r::Int64,funcx::Function,funcv::Function,
                                bsplines::mySplines.NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},
                                quadweights::NTuple{3,Vector{Float64}},GalerkinMatrices_v::mySplines.GalerkinMatrices3D,
-                               kap::Int64,m::Float64;rosbluth_derivs=false::Bool,hess_symm=true::Bool)
+                               kap::Int64,m::Float64)
 
-        (X,Vcoefs,PhiCoefs,PsiCoefs,S) = compute_fInit_svd(xdomain,vdomain,r,funcx,funcv,bsplines,quadpoints,quadweights,GalerkinMatrices_v;rosbluth_derivs=rosbluth_derivs,hess_symm=hess_symm)
+        (X,Vcoefs,PhiCoefs,PsiCoefs,S) = compute_fInit_svd(xdomain,vdomain,r,funcx,funcv,bsplines,quadpoints,quadweights,GalerkinMatrices_v)
         (Nx,Ny,Nz,_) = size(X)
         (Nvx,Nvy,Nvz,_) = size(Vcoefs)
         NxDom = Nx*Ny*Nz
         NvDom = Nvx*Nvy*Nvz
-        if rosbluth_derivs
-            fInit_svd = Structs.fSVD3D_RosbluthDerivs(S,X,Vcoefs,PhiCoefs,PsiCoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nvy,Nvz,NvDom,kap,m)
-        else
-            fInit_svd = Structs.fSVD3D_Rosbluth(S,X,Vcoefs,PhiCoefs,PsiCoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nvy,Nvz,NvDom,kap,m)
-        end
+        fInit_svd = Structs.fSVD3D(S,X,Vcoefs,PhiCoefs,PsiCoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nvy,Nvz,NvDom,kap,m)
 
         return fInit_svd
     end
 
     function compute_fInit_svd(xdomain::Structs.xDomain3D,vdomain::Structs.vDomain3D,r::Int64,funcx::Function,funcv::Function,
                                bsplines::mySplines.NTuple{3,RecombinedBSplineBasis},quadpoints::NTuple{3,Vector{Float64}},
-                               quadweights::NTuple{3,Vector{Float64}},GalerkinMatrices_v::mySplines.GalerkinMatrices3D;
-                               rosbluth_derivs=false::Bool,hess_symm=true::Bool)
+                               quadweights::NTuple{3,Vector{Float64}},GalerkinMatrices_v::mySplines.GalerkinMatrices3D)
 
         x = xdomain.comp1
         y = xdomain.comp2
@@ -304,12 +207,8 @@ module Initialize
         Vcoefs = [Vcoefs zeros((NvDom,r-1))] # shape (Nvx*Nvy*Nvz,rv)
         Vcoefs = reshape(Vcoefs,(Nvx,Nvy,Nvz,r)) # shape (Nvx,Nvy,Nvz,rv)
         (Vcoefs,Sv) = mySplines.qr(Vcoefs,GalerkinMatrices_v)
-        if rosbluth_derivs
-            (PhiCoefs,PsiCoefs) = init_rosbluthderivs(Nvx,Nvy,Nvz,r;hess_symm=hess_symm)
-        else
-            PhiCoefs = zeros(size(Vcoefs))
-            PsiCoefs = zeros(size(Vcoefs))
-        end
+        PhiCoefs = zeros(size(Vcoefs))
+        PsiCoefs = zeros(size(Vcoefs))
 
         S = Sx*Sv' # shape (rx,rv)
 
@@ -333,21 +232,6 @@ module Initialize
         z = reshape(z,(1,1,Nz))
 
         fx = (1 .+ alpha*cos.(a*x) .+ beta*cos.(b*y) .+ gamma*cos.(c*z))
-        return fx
-    end
-
-    function compute_fx2(x::Vector{N},y::Vector{N},z::Vector{N},
-                         alpha::Real,beta::Real,gamma::Real,a::Real,b::Real,c::Real) where N <: Real
-
-        Nx = length(x)
-        Ny = length(y)
-        Nz = length(z)
-
-        x = reshape(x,(Nx,1,1))
-        y = reshape(y,(1,Ny,1))
-        z = reshape(z,(1,1,Nz))
-
-        fx = (1 .+ alpha*sin.(a*x) .+ beta*sin.(b*y) .+ gamma*sin.(c*z))
         return fx
     end
 
@@ -401,127 +285,4 @@ module Initialize
         fv = ((0.5*m/pi)^(1.5)/8)*fvx.*fvy.*fvz
         return fv
     end
-
-    function compute_fv4(v::Real,coefs::Vector{N},modes::Vector{N},gamm::Real,D::Real) where N <: Real
-        fv = HelperFuncs.compute_W0(v,coefs,modes,gamm,D)
-        return fv
-    end
-
-    #function compute_gInit(xdomain::Structs.Domain2D,vdomain::Structs.Domain2D,kap1::Int64,kap2::Int64,m1::Float64,m2::Float64,alpha1::Float64,beta1::Float64,a1::Float64,b1::Float64,alpha2::Float64,beta2::Float64,a2::Float64,b2::Float64,gam::Float64,epsl::Float64)
-
-    #    x = xdomain.comp1
-    #    y = xdomain.comp2
-    #    Nx = xdomain.Ncomp1
-    #    Ny = xdomain.Ncomp2
-    #    NxDom = xdomain.NDom
-
-    #    v = vdomain.comp1
-    #    w = vdomain.comp2
-    #    Nv = vdomain.Ncomp1
-    #    Nw = vdomain.Ncomp2
-    #    NvDom = vdomain.NDom
-
-    #    gx1_p1 = 1 .+ alpha1*cos.(a1*x) .+ beta1*cos.(b1*transpose(y))
-    #    gx1_p2 = 1 .+ alpha2*cos.(a2*x) .+ beta2*cos.(b2*transpose(y))
-    #    gx1 = ttt(gx1_p1,gx1_p2)
-    #    gx1 = reshape(gx1,(NxDom,NxDom))
-    #    gx2 = kap1*kap2*gam*ttt(exp.(-epsl^2*(x.-transpose(x)).^2/2),exp.(-epsl^2*(y.-transpose(y)).^2/2))
-    #    gx2 = permutedims(gx2,[1,3,2,4])
-    #    gx2 = reshape(gx2,(NxDom,NxDom))
-    #    #gx2 = ones((NxDom,NxDom))
-    #        
-    #    gv1_p1 = m1/(2*pi)*exp.(-(m1*(v.+transpose(w)).^2)/2)
-    #    gv1_p2 = m2/(2*pi)*exp.(-(m2*(v.+transpose(w)).^2)/2)
-    #    gv1 = ttt(gv1_p1,gv1_p2)
-    #    gv1 = reshape(gv1,(NvDom,NvDom))
-    #        
-    #    gx1gx2gv1 = ttt(gx1.*gx2,gv1)
-    #    gx1gx2gv1 = permutedims(gx1gx2gv1,[1,3,2,4])
-    #        
-    #    gx3_comp1 = x .- transpose(x)
-    #    gx3_comp2 = y .- transpose(y)
-    #    gv2_comp1 = v .- transpose(v)
-    #    gv2_comp2 = w .- transpose(w)
-    #        
-    #    gx3gv2_term1 = ttt(gx3_comp1,gv2_comp1)
-    #    gx3gv2_term2 = ttt(gx3_comp2,gv2_comp2)
-    #    gx3gv2 = zeros((Nx,Nx,Nv,Nv,Ny,Ny,Nw,Nw))
-    #    for j1 = 1:Ny
-    #        for j2 = 1:Ny
-    #            for j3 = 1:Nw
-    #                for j4 = 1:Nw
-    #                    gx3gv2[:,:,:,:,j1,j2,j3,j4] = gx3gv2_term1 .+ gx3gv2_term2[j1,j2,j3,j4]
-    #                end
-    #            end
-    #        end
-    #    end
-    #    gx3gv2 = permutedims(gx3gv2,[1,5,2,6,3,7,4,8])
-    #    gx3gv2 = reshape(gx3gv2,(NxDom,NxDom,NvDom,NvDom))
-    #    gx3gv2 = permutedims(gx3gv2,[1,3,2,4])
-    #    
-    #    g = gx1gx2gv1.*gx3gv2
-
-    #    return g
-    #end
-
-    #function compute_gInit_symmTuck(g0::Array{Float64,4},xdomain::Structs.Domain2D,vdomain::Structs.Domain2D,r1::Int64,r2::Int64,kap1::Int64,kap2::Int64,m1::Float64,m2::Float64)
-
-    #    Nx = xdomain.Ncomp1
-    #    Ny = xdomain.Ncomp2
-    #    NxDom = xdomain.NDom
-    #    Nv = vdomain.Ncomp1
-    #    Nw = vdomain.Ncomp2
-    #    NvDom = vdomain.NDom
-
-    #    (C,Xt,Vt) = hosvd_symm(g0,r1,r2)
-    #    Xt = reshape(Xt,(Nx,Ny,r1))
-    #    Vt = reshape(Vt,(Nv,Nw,r2))
-
-    #    g_struct = Structs.gSymmTuck2D(C,Xt,Vt,r1,r2,Nx,Ny,NxDom,Nv,Nw,NvDom,kap1,kap2,m1,m2)
-
-    #    return g_struct
-    #end
-
-    #function compute_gInit_tuck(g0::Array{Float64,4},xdomain::Structs.Domain2D,vdomain::Structs.Domain2D,r1::Int64,r2::Int64,kap1::Int64,kap2::Int64,m1::Float64,m2::Float64)
-
-    #    Nx = xdomain.Ncomp1
-    #    Ny = xdomain.Ncomp2
-    #    NxDom = xdomain.NDom
-    #    Nv = vdomain.Ncomp1
-    #    Nw = vdomain.Ncomp2
-    #    NvDom = vdomain.NDom
-
-    #    g0_tuck = hosvd(g0,reqrank=[r1,r2,r1,r2])
-    #    C = g0_tuck.cten
-    #    Xt1 = reshape(g0_tuck.fmat[1],(Nx,Ny,r1))
-    #    Vt1 = reshape(g0_tuck.fmat[2],(Nv,Nw,r2))
-    #    Xt2 = reshape(g0_tuck.fmat[3],(Nx,Ny,r1))
-    #    Vt2 = reshape(g0_tuck.fmat[4],(Nv,Nw,r2))
-
-    #    g_struct = Structs.gTuck2D(C,Xt1,Vt1,Xt2,Vt2,r1,r2,Nx,Ny,NxDom,Nv,Nw,NvDom,kap1,kap2,m1,m2)
-
-    #    return g_struct
-    #end
-
-    #function hosvd_symm(A::Array{Float64,4},r1::Int64,r2::Int64)
-
-    #    rowInd = [1]; colInds = [2,3,4]
-
-    #    Mat1A = tenmat(A,row=rowInd,col=colInds)
-    #    SVDMat1A = svd(Mat1A)
-    #    U1 = SVDMat1A.U[:,1:r1]
-    #    U1T = Matrix(transpose(U1))
-
-    #    permInds = [2,1,4,3]
-    #    Aperm = permutedims(A,permInds)
-    #    Mat2A = tenmat(Aperm,row=rowInd,col=colInds)
-    #    SVDMat2A = svd(Mat2A)
-    #    U2 = SVDMat2A.U[:,1:r2]
-    #    U2T = Matrix(transpose(U2))
-
-    #    C = ttm(A,[U1T,U2T,U1T,U2T],[1,2,3,4])
-
-    #    return (C,U1,U2)
-    #end
-
 end

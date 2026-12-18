@@ -556,40 +556,29 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         Mvy = GalerkinMatrices.Mcomp2_00
         Mvz = GalerkinMatrices.Mcomp3_00
         
-        # True values of integrals of C[V_{i},V_{j}](v),
-        # for i,j = 1,...,r from v = v_min to v = v_max
-        # (Computing using Mathematica)
-        mMu = 1.0; mNu = 2.0; mratio = mMu/mNu
+        # The collision term is tested with f = V_{i}, phi = psi = V_{j}, where V_{i}(v) = gamm_{i}*|v|^2/2.
+        # Its weak form for a test function w(v) is
+        #   int( -V_{i}*grad(w).grad(V_{j}) + grad(w).(Hess(V_{j})*grad(V_{i})) ) dv = int( grad(w).F_{i,j} ) dv
+        # with the flux F_{i,j}(v) = gamm_{i}*gamm_{j}*(1 - |v|^2/2)*v.
         gamms = [0.2,0.3,0.4,0.5]
         r = length(gamms)
-        absvSq = reshape(vx_eval,(Nvx_eval,1,1)).^2 .+ reshape(vy_eval,(1,Nvy_eval,1)).^2 .+ reshape(vz_eval,(1,1,Nvz_eval)).^2
         Veval_true = zeros((Nvx_eval,Nvy_eval,Nvz_eval,r))
-        collVVVVeval_true = zeros((Nvx_eval,Nvy_eval,Nvz_eval,r,r))
         for j = 1:r
-            gammj = gamms[j]
-            Veval_true[:,:,:,j] = funcv(vx_eval,vy_eval,vz_eval,gammj)
-            for i = 1:r
-                gammi = gamms[i]
-                collVVVVeval_true[:,:,:,i,j] = gammi*gammj*(0.25*mratio*absvSq.^2 .+ (mratio-1)*absvSq .- 3)
-            end
+            Veval_true[:,:,:,j] = funcv(vx_eval,vy_eval,vz_eval,gamms[j])
         end
-        
-        # True values of integrals of V_{i'}(v)*C[V_{i},V_{j}](v),
-        # for i',i,j = 1,...,r from v = v_min to v = v_max
-        # (Computing using Mathematica)
-        integralval = mratio*(4358/315)-(512/15)
+
+        # True values for w = B-spline that vanishes on the boundary (integration by parts):
+        # int( -w*div(F_{i,j}) ) dv, with div(F_{i,j}) = gamm_{i}*gamm_{j}*(3 - 5*|v|^2/2)
+        minusdivF(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64}) = funcv(vx,vy,vz,5.0) .- 3.0
+        minusdivFrhs = mySplines.integrate_bsplines_gaussquad(minusdivF,bsplines3,quadpoints3,quadweights3)
+
+        # True values for w = V_{k}, with int(|v|^2) = 8 and int(|v|^4) = 152/15 on [-1,1]^3:
+        # gamm_{i}*gamm_{j}*gamm_{k}*( int(|v|^2) - int(|v|^4)/2 )
         collVVVVproj_true = zeros((r,r,r))
-        for k = 1:r
-            gammk = gamms[k]
-            for j = 1:r
-                gammj = gamms[j]
-                for i = 1:r
-                    gammi = gamms[i]
-                    collVVVVproj_true[i,j,k] = 0.5*gammi*gammj*gammk*integralval
-                end
-            end
+        for j = 1:r, i = 1:r, k = 1:r
+            collVVVVproj_true[k,i,j] = gamms[i]*gamms[j]*gamms[k]*44/15
         end
-        
+
         Vrhs = zeros((Nvx,Nvy,Nvz,r))
         for i = 1:r
             gammi = gamms[i]
@@ -597,15 +586,12 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
         end
         Vcoefs = mySplines.sptdm(Vrhs,Mvx,Mvy,Mvz)
         Veval = mySplines.spttm(Vcoefs,Bvx,Bvy,Bvz)
-        collVVVVrhs = InnerProducts.compute_colltermMuChi3_v_tenop(Vcoefs,Vcoefs,Vcoefs,Vcoefs,GalerkinTensors,mMu,mNu)
+        collVVVVrhs = InnerProducts.compute_colltermMuChi_v_tenop(Vcoefs,Vcoefs,Vcoefs,GalerkinTensors)
         collVVVVproj = InnerProducts.compute_colltermMuChi_vproj_tenop(Vcoefs,collVVVVrhs)
-        collVVVVcoefs = mySplines.sptdm(reshape(collVVVVrhs,(Nvx,Nvy,Nvz,r*r)),Mvx,Mvy,Mvz)
-        collVVVVeval = mySplines.spttm(collVVVVcoefs,Bvx,Bvy,Bvz)
-        collVVVVeval = reshape(collVVVVeval,(Nvx_eval,Nvy_eval,Nvz_eval,r,r))
-        collVVVVcoefs = reshape(collVVVVcoefs,(Nvx,Nvy,Nvz,r,r))
-        
+        collVVVVproj_direct = InnerProducts.compute_colltermMuChi_vproj_tenop(Vcoefs,Vcoefs,Vcoefs,GalerkinTensors)
+
         errors_Veval = zeros((r,))
-        errors_collVVVVeval = zeros((r,r))
+        errors_collVVVVrhs = zeros((r,r))
         for i = 1:r
                 errors_Veval[i] = sqrt(trapz((vx_eval,vy_eval,vz_eval),(Veval_true[:,:,:,i].-Veval[:,:,:,i]).^2))
                 norm_Veval_true = sqrt(trapz((vx_eval,vy_eval,vz_eval),Veval_true[:,:,:,i].^2))
@@ -615,26 +601,25 @@ runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TE
                     errors_Veval[i] = errors_Veval[i]/sqrt(Nvx_eval*Nvy_eval*Nvz_eval)
                 end
             for j = 1:r
-                errors_collVVVVeval[i,j] = sqrt(trapz((vx_eval,vy_eval,vz_eval),(collVVVVeval_true[:,:,:,i,j].-collVVVVeval[:,:,:,i,j]).^2))
-                norm_collVVVVeval_true = sqrt(trapz((vx_eval,vy_eval,vz_eval),collVVVVeval_true[:,:,:,i,j].^2))
-                if norm_Veval_true > 0.0
-                    errors_collVVVVeval[i,j] = errors_collVVVVeval[i,j]/norm_collVVVVeval_true
-                else
-                    errors_collVVVVeval[i,j] = errors_collVVVVeval[i,j]/sqrt(Nvx_eval*Nvy_eval*Nvz_eval)
-                end
+                interior_true = gamms[i]*gamms[j]*minusdivFrhs[2:end-1,2:end-1,2:end-1]
+                errors_collVVVVrhs[i,j] = norm(collVVVVrhs[2:end-1,2:end-1,2:end-1,i,j].-interior_true)/norm(interior_true)
             end
         end
         error_Veval = sum(errors_Veval)/sqrt(r)
         @test error_Veval <= tolerance
         #println("error_Veval = ",error_Veval)
         
-        error_collVVVVeval = sum(errors_collVVVVeval)/sqrt(r*r)
-        @test error_collVVVVeval <= tolerance
-        #println("error_collVVVVeval = ",error_collVVVVeval)
+        error_collVVVVrhs = sum(errors_collVVVVrhs)/sqrt(r*r)
+        @test error_collVVVVrhs <= tolerance
+        #println("error_collVVVVrhs = ",error_collVVVVrhs)
         
         error_collVVVVproj = norm(collVVVVproj_true.-collVVVVproj)/norm(collVVVVproj_true)
         @test error_collVVVVproj <= tolerance
         #println("error_collVVVVproj = ",error_collVVVVproj)
+
+        error_collVVVVproj_direct = norm(collVVVVproj_true.-collVVVVproj_direct)/norm(collVVVVproj_true)
+        @test error_collVVVVproj_direct <= tolerance
+        #println("error_collVVVVproj_direct = ",error_collVVVVproj_direct)
 
     end
 end

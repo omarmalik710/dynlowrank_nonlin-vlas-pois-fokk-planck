@@ -1,10 +1,5 @@
 module Integrators
 
-function forwardeuler(rhs_f::Function,f0::AbstractArray{Float64,N},dt::Float64) where N <: Any
-    fnew = f0 .+ dt.*rhs_f(f0)
-    return fnew
-end
-
 function rungekutta(rhs_f::Function,f0::AbstractArray{Float64,N},dt::Float64) where N <: Any
     k1 = rhs_f(f0)
     k2 = rhs_f(f0 .+ 0.5*dt.*k1)
@@ -23,12 +18,4 @@ function rungekutta_ssp(rhs_f::Function,f0::AbstractArray{Float64,N},dt::Float64
          am[4]*(f3 .+ dt*rhs_f(f3))
     return f4
 end
-
-function cranknic(f0::AbstractMatrix{Float64},M::AbstractMatrix{Float64},G::AbstractMatrix{Float64},dt::Float64)
-    Mt = M .- dt*G
-    Gt = M .+ dt*G
-    fnew = Mt\(Gt*f0)
-    return fnew
-end
-
 end

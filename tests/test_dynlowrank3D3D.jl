@@ -12,6 +12,15 @@ using ..Coefficients
 using ..TwoParticle
 using ..Integrators
 
+# Vanishing boundary values for phi and psi. The general type with six faces is needed if the number of B-splines differs between the directions.
+# The tensors are only read, so that opposite faces share one array to save memory
+function zero_boundarytensors(N1::Int64,N2::Int64,N3::Int64)
+    T_xy = zeros(N1,N2,N1,N2,N3)
+    T_xz = zeros(N1,N3,N1,N2,N3)
+    T_yz = zeros(N2,N3,N1,N2,N3)
+    return InhomoDirichlet.BoundaryTensors3D_Rosbluth_NoSymm(T_xy,T_xy,T_xz,T_xz,T_yz,T_yz)
+end
+
 runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D3D] TESTS FOR DYNLOWRANK WITH FOURIER AND B-SPLINES BASES" begin
 
     @testset "Initial value" begin
@@ -341,8 +350,8 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
         quadpoints3 = (vx_quad,vy_quad,vz_quad)
         quadweights3 = (vx_weights,vy_weights,vz_weights)
 
-        BoundaryTensorsPhi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
-        BoundaryTensorsPsi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
+        BoundaryTensorsPhi = zero_boundarytensors(Nvx,Nvy,Nvz)
+        BoundaryTensorsPsi = BoundaryTensorsPhi
 
         GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
         GalerkinTensors_v = mySplines.compute_galerkin_tensors(BSplines_v)
@@ -595,8 +604,8 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
         quadpoints3 = (vx_quad,vy_quad,vz_quad)
         quadweights3 = (vx_weights,vy_weights,vz_weights)
 
-        BoundaryTensorsPhi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
-        BoundaryTensorsPsi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
+        BoundaryTensorsPhi = zero_boundarytensors(Nvx,Nvy,Nvz)
+        BoundaryTensorsPsi = BoundaryTensorsPhi
 
         GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
         GalerkinTensors_v = mySplines.compute_galerkin_tensors(BSplines_v)
@@ -752,8 +761,8 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
         quadpoints3 = (vx_quad,vy_quad,vz_quad)
         quadweights3 = (vx_weights,vy_weights,vz_weights)
 
-        BoundaryTensorsPhi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
-        BoundaryTensorsPsi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
+        BoundaryTensorsPhi = zero_boundarytensors(Nvx,Nvy,Nvz)
+        BoundaryTensorsPsi = BoundaryTensorsPhi
 
         GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
         GalerkinTensors_v = mySplines.compute_galerkin_tensors(BSplines_v)
@@ -774,7 +783,7 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
                                                                     BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_Supdate;advection_v=advections[n])
         
             TensorOperations.@tensor K[m1,m2,m3,i2] := X[m1,m2,m3,i1] * S[i1,i2] 
-            Knew = timeInteg(K_in->TwoParticle.Kstep(K_in,FourierCoefsGradient_x,CoefsXupdate,kap,m),K,dts[n])
+            Knew = timeInteg(K_in->TwoParticle.Kstep(K_in,FourierCoefsGradient_x,CoefsXupdate,kap,m,0.0),K,dts[n])
             K = reshape(K,(Nx*Ny*Nz,r))
             Knew = reshape(Knew,(Nx*Ny*Nz,r))
             QR_Knew = LinearAlgebra.qr(Knew)
@@ -793,7 +802,7 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
             #println("error_XTXnew = ",error_XTXnew)
 
             TensorOperations.@tensor Lcoefs[n1,n2,n3,i1] := Vcoefs[n1,n2,n3,i2] * S[i1,i2]
-            Lcoefsnew = timeInteg(Lcoefs_in->TwoParticle.Lstep(Lcoefs_in,GalerkinMatrices_v,SplinesDLRintegs_v,CoefsVupdate,kap,m),Lcoefs,dts[n])
+            Lcoefsnew = timeInteg(Lcoefs_in->TwoParticle.Lstep(Lcoefs_in,GalerkinMatrices_v,SplinesDLRintegs_v,CoefsVupdate,kap,m,0.0),Lcoefs,dts[n])
             (Vcoefsnew,_) = mySplines.qr(Lcoefsnew,GalerkinMatrices_v)
             M2Mu = InnerProducts.compute_c0_tenop(Vcoefsnew,Vcoefs,GalerkinMatrices_v)
             VTVnew = InnerProducts.compute_c0_tenop(Vcoefsnew,Vcoefsnew,GalerkinMatrices_v)
@@ -808,7 +817,7 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
             #println("error_Lcoefs = ",error_Lcoefs)
             #println("error_VTVnew = ",error_VTVnew)
 
-            Snew = timeInteg(S_in->TwoParticle.Sstep_BUG(S_in,CoefsSupdate,kap,m),S,dts[n])
+            Snew = timeInteg(S_in->TwoParticle.Sstep_BUG(S_in,CoefsSupdate,kap,m,0.0),S,dts[n])
             error_S = norm(S.-Snew)/norm(S)
             if dts[n] == 0.0
                 @test error_S <= test_tolerance
@@ -878,8 +887,8 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
         quadpoints3 = (vx_quad,vy_quad,vz_quad)
         quadweights3 = (vx_weights,vy_weights,vz_weights)
 
-        BoundaryTensorsPhi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
-        BoundaryTensorsPsi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
+        BoundaryTensorsPhi = zero_boundarytensors(Nvx,Nvy,Nvz)
+        BoundaryTensorsPsi = BoundaryTensorsPhi
 
         EvaluationMatrices_v = mySplines.compute_evaluation_matrices(vx_eval,vy_eval,vz_eval,BSplines_v)
         GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
@@ -898,7 +907,8 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
         advections = [("off","off","off"),("ones","ones","ones")]
         @testset verbose = true "dt = $(dts[n]), advection = $(advections[n])" for n = eachindex(dts)
             SplinesDLRintegs_v = mySplines.compute_dynlowrank_integrals(BSplines_v;advection=advections[n])
-            fnew = TwoParticle.updatef_BUG_fixedrank(fInit_svd,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_XVupdate,ConjGradParams_Supdate,timeInteg,dts[n];advection_v=advections[n])
+            fnew = deepcopy(fInit_svd)
+            TwoParticle.updatef_BUG_fixedrank!(fnew,fInit_svd,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_XVupdate,ConjGradParams_Supdate,timeInteg,dts[n],0.0;advection_v=advections[n])
             Xnew = fnew.X
             Vcoefsnew = fnew.Vcoefs
             Snew = fnew.S
@@ -924,20 +934,6 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
             vx = reshape(vx,(length(vx),1,1)); vy = reshape(vy,(1,length(vy),1)); vz = reshape(vz,(1,1,length(vz)))
             fv = 0.5*gamm*(vx.^2 .+ vy.^2 .+ vz.^2)
             return fv
-        end
-
-        function compute_g4true(x::Vector{N},y::Vector{N},z::Vector{N},funcx1::Function,funcx2::Function) where N <: Real
-            fx1 = funcx1(x,y,z)
-            fx2 = funcx2(x,y,z)
-        
-            term1 = -45/64 * fx1.^2
-            term2 = -229/(54*sqrt(3)) * fx1.*fx2
-            term3 = -87/(16*sqrt(2)) * fx2.^2
-            g4_1 = (term1 .+ term2 .+ term3)/(pi^(1.5))
-            g4_2 = 2*g4_1
-            g4 = [g4_1;;;;g4_2]
-        
-            return g4
         end
 
         m = 1.0; kap = -1; a = 0.5; alpha = 0.01
@@ -1030,9 +1026,6 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
         vz_eval = collect(v_min:dvz_eval:v_max)
         vs_eval = (vx_eval,vy_eval,vz_eval)
 
-        BoundaryTensorsPhi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
-        BoundaryTensorsPsi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
-
         EvaluationMatrices_v = mySplines.compute_evaluation_matrices(vx_eval,vy_eval,vz_eval,BSplines_v)
         GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
         GalerkinTensors_v = mySplines.compute_galerkin_tensors(BSplines_v)
@@ -1046,20 +1039,25 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
         Mvz = GalerkinMatrices_v.Mcomp3_00
 
         # True values of integrals for (rMu = 2) computed using Mathematica
-        mMu = 1.0; mNu = 2.0; mratio = mMu/mNu
         Xfxfxproj_true =  [[[248.1060247404231,248.0874209744149];;
                             [251.7709666440345,248.0502134423985]];;;
                            [[251.7709666440345,248.0502134423985];;
                             [255.5661349097033,248.1060247404231]]]
-        collVfvfvfvproj_true = [[[-0.1262721952442577,-0.2525443904885155];;
-                                 [-0.2198499091309974,-0.4396998182619948]];;;
-                                [[-0.2198499091309974,-0.4396998182619948];;
-                                 [-0.6904932907848705,-1.380986581569741]]]
-        fx1(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alpha,alpha,alpha,a,a,a)
-        fx2(x::Vector{Float64},y::Vector{Float64},z::Vector{Float64}) = Initialize.compute_fx(x,y,z,alpha,alpha,alpha,2*a,2*a,2*a)
-        g4_true = compute_g4true(x,y,z,fx1,fx2)
-        g6_true = [[-318.4992421812992,-311.7097225159646];;
-                   [-636.9984843625984,-623.4194450319292]]
+        # True values of the projected collision term for f = fv_{i}, phi = psi = fv_{j}, with the gaussians
+        # fv_{i}(v) = (i/(2*pi))^(3/2)*exp(-i*|v|^2/2), and the test function w_{k}(v) = k*|v|^2/2:
+        #   int( -fv_{i}*grad(w_{k}).grad(fv_{j}) + grad(w_{k}).(Hess(fv_{j})*grad(fv_{i})) ) dv
+        #     = k*int( fv_{i}*fv_{j}*( j*(1+i)*|v|^2 - i*j^2*|v|^4 ) ) dv
+        collVfvfvfvproj_true = zeros((rMu,rMu,rMu))
+        for j = 1:rMu, i = 1:rMu, k = 1:rMu
+            s = i+j
+            collVfvfvfvproj_true[k,i,j] = k*(i*j/(2*pi*s))^1.5*( 3*j*(1+i)/s - 15*i*j^2/s^2 )
+        end
+        fxs = cat([Initialize.compute_fx(x,y,z,alpha,alpha,alpha,i*a,i*a,i*a) for i = 1:rMu]...;dims=4)
+        TensorOperations.@tensor g6_true[ip1,k] := Xfxfxproj_true[ip1,i,j] * collVfvfvfvproj_true[k,i,j]
+        g4_true = zeros((Nx,Ny,Nz,rMu))
+        for j = 1:rMu, i = 1:rMu, k = 1:rMu
+            g4_true[:,:,:,k] .+= fxs[:,:,:,i].*fxs[:,:,:,j]*collVfvfvfvproj_true[k,i,j]
+        end
         testVeval_true = zeros((Nvx_eval,Nvy_eval,Nvz_eval,rMu))
         testX = zeros((Nx,Ny,Nz,rMu))
         testVrhs = zeros((Nvx,Nvy,Nvz,rMu))
@@ -1099,7 +1097,7 @@ runtests_dynlowrank3D3D(;tolerance=1e-3::Float64) = @testset verbose = true "[3D
         @test error_e9 <= tolerance
         #println("error_e9 = ",error_e9)
 
-        e10 = InnerProducts.compute_colltermMuChi3_v_tenop(VMucoefs,VMucoefs,VMucoefs,VMucoefs,GalerkinTensors_v,mMu,mNu)
+        e10 = InnerProducts.compute_colltermMuChi_v_tenop(VMucoefs,VMucoefs,VMucoefs,GalerkinTensors_v)
         e11test = InnerProducts.compute_colltermMuChi_vproj_tenop(testVcoefs,e10)
         error_e10e11 = norm(e11test.-collVfvfvfvproj_true)/sqrt(rMu*rMu*rMu)
         @test error_e10e11 <= tolerance

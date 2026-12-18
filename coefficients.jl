@@ -33,28 +33,6 @@ module Coefficients
 		return rhoMu
 	end
 
-	function compute_f0(fMu::Structs.fSVD1D,fNu::Structs.fSVD1D,SplinesDLRintegs_vMu::mySplines.DynamicalLowRankIntegrals1D,
-						SplinesDLRintegs_vNu::mySplines.DynamicalLowRankIntegrals1D,FourierCoefsPoisson::Fourier.FourierCoefsPoiss1D;advection="off"::String)
-
-		Nx = fMu.Nx; kapMu = fMu.kap; kapNu = fNu.kap
-
-		advection = lowercase(advection)
-		if advection == "off"
-			rhoMu = Coefficients.compute_rho(fMu,SplinesDLRintegs_vMu)
-			rhoNu = Coefficients.compute_rho(fNu,SplinesDLRintegs_vNu)
-			rho = kapMu*rhoMu .+ kapNu*rhoNu
-			f0 = Fourier.solve_poisson(rho,FourierCoefsPoisson)
-		elseif advection == "ones"
-			f0 = ones((Nx,1))
-		elseif advection == "zeros"
-			f0 = zeros((Nx,1))
-		else
-			error("[ERROR] Invalid flag: advection = $(advection). \nAccepted values are 'off', 'ones', or zeros'.")
-		end
-
-		return f0		
-	end
-
 	function compute_f0(fMu::Structs.fSVD1D,SplinesDLRintegs_vMu::mySplines.DynamicalLowRankIntegrals1D,
 						FourierCoefsPoisson::Fourier.FourierCoefsPoiss1D;advection="off"::String)
 
@@ -88,8 +66,6 @@ module Coefficients
 		if advection == ("off","off","off")
 			rhoMu = Coefficients.compute_rho_tenop(fMu,SplinesDLRintegs_vMu)
 			rhoNu = ones((Nx,Ny,Nz,1))
-			println("size(rhoMu) = ",size(rhoMu))
-			println("size(rhoNu) = ",size(rhoNu))
 			rho = kapMu*rhoMu .+ kapNu*rhoNu
 			f0 = Fourier.solve_poisson(rho,FourierCoefsPoisson)
 		elseif all(oneszeros_check,advection) == true
@@ -108,33 +84,36 @@ module Coefficients
 		return f0		
 	end
 
-	function compute_f1(XMu::Matrix{Float64},fChi::Structs.fSVD1D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals1D,FourierCoefsPoisson::Fourier.FourierCoefsPoiss1D)
+	function compute_g4_tenop(XMu::Array{Float64,4},XChi::Array{Float64,4},e11Mu_Chi::Array{Float64,3},SMu::Matrix{Float64},SChi::Matrix{Float64})
+		(N1,N2,N3,rMu) = size(XMu)
+		g4Mu_Chi = zeros(N1,N2,N3,rMu)
 
-		f0Chi = compute_f0(fChi,SplinesDLRintegs_v,FourierCoefsPoisson) # shape (N,1)
-		f1Mu_Chi = InnerProducts.compute_d3(XMu,XMu,f0Chi) # shape (rx,rx,1)
+		TensorOperations.@tensor SSe11Mu_Chi[k2,i1,j1] := (e11Mu_Chi[k2,i2,j2]*SMu[i1,i2]) * SChi[j1,j2]
+		for i1 = 1:rMu
+    		TensorOperations.@tensor result[n1,n2,n3,k2] := (XMu[:,:,:,i1].*XChi)[n1,n2,n3,j1] * SSe11Mu_Chi[:,i1,:][k2,j1]
+    		g4Mu_Chi = g4Mu_Chi + result  # shape (Nx,Ny,Nz,rvMu)
+		end
 
-		return f1Mu_Chi
+		return g4Mu_Chi
 	end
 
-	function compute_f1(XMu::Matrix{Float64},f0Chi::Matrix{Float64})
+	function compute_g5_tenop(e10Mu_Chi::Array{Float64,5},e9Mu_Chi::Array{Float64,3},SMu::Matrix{Float64},SChi::Matrix{Float64})
 
-		f1Mu_Chi = InnerProducts.compute_d3(XMu,XMu,f0Chi) # shape (rx,rx,1)
-		return f1Mu_Chi
+		TensorOperations.@tensor begin
+			g5Mu_Chi[n1,n2,n3,k1] := ( (e9Mu_Chi[k1,i1,j1]*SMu[i1,i2]) * SChi[j1,j2] ) *
+									  e10Mu_Chi[n1,n2,n3,i2,j2] # shape (Nvx,Nvy,Nvz,rxMu)
+		end
+
+		return g5Mu_Chi
 	end
 
-	function compute_f1_tenop(XMu::Array{Float64,4},fChi::Structs.fSVD3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D,FourierCoefsPoisson::Fourier.FourierCoefsPoiss3D)
+	function compute_g6_tenop(SMu::Matrix{Float64},SChi::Matrix{Float64},e9Mu_Chi::Array{Float64,3},e11Mu_Chi::Array{Float64,3})
 
-		f0Chi = compute_f0_tenop(fChi,SplinesDLRintegs_v,FourierCoefsPoisson) # shape (3,Nx,Ny,Nz,1)
-		f1Mu_Chi = InnerProducts.compute_d3_tenop(XMu,XMu,f0Chi) # shape (3,rx,rx,1)
+		TensorOperations.@tensor begin
+			g6Mu_Chi[k1,k2] := ( (e9Mu_Chi[k1,i1,j1]*SMu[i1,i2]) * SChi[j1,j2] ) *
+								e11Mu_Chi[k2,i2,j2] # shape (rxMu,rvMu)
+		end
 
-		return f1Mu_Chi
+		return g6Mu_Chi
 	end
-
-	function compute_f1_tenop(XMu::Array{Float64,4},f0Chi::Array{Float64,5})
-
-		f1Mu_Chi = InnerProducts.compute_d3_tenop(XMu,XMu,f0Chi) # shape (3,rx,rx,1)
-
-		return f1Mu_Chi
-	end
-
 end

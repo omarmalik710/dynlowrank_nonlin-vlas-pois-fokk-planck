@@ -4,7 +4,6 @@ using ..FFTW
 using ..Structs
 using ..Initialize
 using ..Fourier
-using ..Derivatives
 using ..InnerProducts
 
 runtests_fourier3D(;tolerance=1e-10::Float64) = @testset verbose = true "[3D] TESTS FOR FOURIER BASIS" begin
@@ -45,7 +44,7 @@ runtests_fourier3D(;tolerance=1e-10::Float64) = @testset verbose = true "[3D] TE
         neg_gradf_true[3,:,:,:,:] = (alpha/a)*oneslikex.*oneslikey.*sin.(a.*z)
 
         (FourierCoefsGradient_x,_,FourierCoefsPoisson_x) = Fourier.init_fouriercoefs(xdomain)
-        gradrho = Derivatives.compute_grad(rho,FourierCoefsGradient_x)
+        gradrho = Fourier.compute_grad(rho,FourierCoefsGradient_x)
         neg_gradf = Fourier.solve_poisson(rho,FourierCoefsPoisson_x)
 
         error_gradrho = norm(gradrho_true.-gradrho)*sqrt(dx*dy*dz/3)/(norm(gradrho_true)*sqrt(dx*dy*dz/3))

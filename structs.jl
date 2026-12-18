@@ -122,11 +122,7 @@ struct CoefficientsSupdate3D
     g2Mu_Mu::Matrix{Float64}
 end
 
-CoefficientsXupdate = Union{CoefficientsXupdate1D,CoefficientsXupdate3D}
-CoefficientsVupdate = Union{CoefficientsVupdate1D,CoefficientsVupdate3D}
-CoefficientsSupdate = Union{CoefficientsSupdate1D,CoefficientsSupdate3D}
 fSVD = Union{fSVD1D,fSVD3D}
 xDomain = Union{xDomain1D,xDomain3D}
 vDomain = Union{vDomain1D,vDomain3D}
-
 end

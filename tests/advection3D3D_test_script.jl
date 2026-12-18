@@ -12,17 +12,16 @@ using SparseArrays
 using FFTW
 using BenchmarkTools
 using CPUTime
-#using JLD
+using JLD
 using Printf
 include("./../splines.jl")
 include("./../structs.jl")
 include("./../fourier.jl")
-include("./../derivatives.jl")
 include("./../innerproducts.jl")
 include("./../coefficients.jl")
 include("./../helperfuncs.jl")
 include("./../initialize.jl")
-include("./../../functions/integrators.jl")
+include("./../integrators.jl")
 include("./../inhomodirichlet.jl")
 include("./../twoparticle3D.jl")
 
@@ -160,16 +159,15 @@ dvx_eval = (v_max-v_min)/(Nvx_eval-1); dvy_eval = (v_max-v_min)/(Nvy_eval-1); dv
 vx_eval = collect(v_min:dvx_eval:v_max); vy_eval = collect(v_min:dvy_eval:v_max); vz_eval = collect(v_min:dvz_eval:v_max)
 vs_eval = (vx_eval,vy_eval,vz_eval)
 
-#loadpath = "./twoparticle3D/saveddata/bounarytensors_newgaussquadpts"
-#(BoundaryTensorsPhi,BoundaryTensorsPsi) = InhomoDirichlet.load_boundary_tensors_symm(BSplines_v,loadpath)
-BoundaryTensorsPhi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
-BoundaryTensorsPsi = zeros(Nvx,Nvy,Nvx,Nvy,Nvz)
+# The collision term is switched off below (knudsInv = 0), so the boundary tensors are set to zero
+BoundaryTensorsPhi = InhomoDirichlet.BoundaryTensors3D_Rosbluth_Symm(zeros(Nvx,Nvy,Nvx,Nvy,Nvz),zeros(Nvx,Nvy,Nvx,Nvy,Nvz))
+BoundaryTensorsPsi = InhomoDirichlet.BoundaryTensors3D_Rosbluth_Symm(zeros(Nvx,Nvy,Nvx,Nvy,Nvz),zeros(Nvx,Nvy,Nvx,Nvy,Nvz))
         
 EvaluationMatrices_v = mySplines.compute_evaluation_matrices(vx_eval,vy_eval,vz_eval,BSplines_v)
 GalerkinMatrices_v = mySplines.compute_galerkin_matrices(BSplines_v)
 GalerkinTensors_v = mySplines.compute_galerkin_tensors(BSplines_v)
-ConjGradParams_XVupdate = mySplines.initialize_cg_parameters((Nvx,Nvy,Nvz),r,apply_sylvester_nobconds,apply_sylvester_nobconds,cg_tol,cg_maxiters)
-ConjGradParams_Supdate = mySplines.initialize_cg_parameters((Nvx,Nvy,Nvz),r,apply_sylvester_nobconds,apply_sylvester_nobconds,cg_tol,cg_maxiters)
+ConjGradParams_XVupdate = mySplines.initialize_cg_parameters((Nvx-2,Nvy-2,Nvz-2),r,apply_sylvester_nobconds,apply_sylvester_nobconds,cg_tol,cg_maxiters)
+ConjGradParams_Supdate = mySplines.initialize_cg_parameters((Nvx-2,Nvy-2,Nvz-2),r,apply_sylvester_nobconds,apply_sylvester_nobconds,cg_tol,cg_maxiters)
 Bvx = EvaluationMatrices_v.Bcomp1; Bvy = EvaluationMatrices_v.Bcomp2; Bvz = EvaluationMatrices_v.Bcomp3
         
 (X,Vcoefs,phicoefs,psicoefs,S) = Initialize.compute_fInit_svd(xdomain,vdomain,r,funcxx,funcv,bsplines3,quadpoints3,quadweights3,GalerkinMatrices_v)
@@ -179,7 +177,12 @@ f_init_svd = Structs.fSVD3D(S,X,Vcoefs,phicoefs,psicoefs,r,Nx,Ny,Nz,NxDom,Nvx,Nv
 #@assert length(dts) == length(advections)
 #@testset verbose = true "dt = $(dts[n]), advection = $(advections[n])" for n = eachindex(dts)
     SplinesDLRintegs_v = mySplines.compute_dynlowrank_integrals(BSplines_v;advection=advection_x)
-    updatefMu_step_fixedrank(f_in::Structs.fSVD3D,timeInteg_in::Function,dt_in::Float64) = TwoParticle.updatef_BUG_fixedrank(f_in,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_XVupdate,ConjGradParams_Supdate,timeInteg_in,dt_in;advection_v=advection_v)
+    knudsInv = 0.0
+    function updatefMu_step_fixedrank(f_in::Structs.fSVD3D,timeInteg_in::Function,dt_in::Float64)
+        f_out = deepcopy(f_in)
+        TwoParticle.updatef_BUG_fixedrank!(f_out,f_in,FourierCoefsGradient_x,FourierCoefsPoisson_x,GalerkinMatrices_v,BoundaryTensorsPhi,BoundaryTensorsPsi,GalerkinTensors_v,SplinesDLRintegs_v,ConjGradParams_XVupdate,ConjGradParams_Supdate,timeInteg_in,dt_in,knudsInv;advection_v=advection_v)
+        return f_out
+    end
 
     fxx_init = dropdims(Coefficients.compute_rho_tenop(f_init_svd,SplinesDLRintegs_v))
     fx_init = dropdims(sum(fxx_init,dims=(2,3))*dy*dz)/(Ly*Lz)
