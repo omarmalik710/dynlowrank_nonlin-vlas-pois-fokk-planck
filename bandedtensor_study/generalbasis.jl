@@ -1,4 +1,4 @@
-# Procedures (A) = eq:colltermLstep1 and (B) = eq:colltermLstep2 for a general (dense)
+# Procedures (A) and (B) for evaluating the collision term, for a general (dense)
 # Galerkin basis: T1, T2, T3 are dense Arrays, no band structure is used.
 #   out[lp1,lp2,lp3,i,j] += Σ T1[lp1,l1,k1] T2[lp2,l2,k2] T3[lp3,l3,k3] dtilde[l1,l2,l3,i] dbar[k1,k2,k3,j]
 # (notation of the paper: lp = ℓ', l = ℓ, k = k, dtilde = d̃, dbar = d̄, out = d; the ranks are i = i1 and j = j1).

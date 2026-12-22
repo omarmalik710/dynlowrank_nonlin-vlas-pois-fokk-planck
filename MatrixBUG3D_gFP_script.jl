@@ -138,9 +138,9 @@ knudsInv = 4*pi
 save_interval = 50 # number of time steps after which the results are saved
 
 ### Test cases ###
-# 0: relaxation of a sum of two gaussians to equilibrium (Experiment 1, eq:initialvalue_experiment1)
-# 1: linear Landau damping (Experiment 2, eq:initialvalue_linearlandau)
-# 2: two-stream instability in v_x and v_y (Experiment 3, eq:initialvalue_two-stream)
+# 0: relaxation of a sum of two gaussians to equilibrium (Experiment 1)
+# 1: linear Landau damping (Experiment 2)
+# 2: two-stream instability in v_x and v_y (Experiment 3)
 # Parameters of the initial value: wave number a = b = c, amplitudes alpha, beta, gamma in x, y, z, velocity v_0 = (v0x,v0y,v0z),
 # particle mass m and charge kappa (m = 1 and κ = -1 in the paper)
 testcase = 1

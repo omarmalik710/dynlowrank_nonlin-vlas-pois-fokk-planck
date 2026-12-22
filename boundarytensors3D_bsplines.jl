@@ -2,7 +2,7 @@
 #   phi(v) = -1/(4pi) int f(w)/|v-w| dw,   psi(v) = -1/(8pi) int |v-w| f(w) dw
 # on the faces v_z = v_min (xy0) and v_z = v_max (xyN),
 #   T[lp,l,k1,k2,k3] = int B_lp(x1) B_l(y1) K((x1,y1,v_z),(x2,y2,z2)) B_k1(x2) B_k2(y2) B_k3(z2),
-# with K = 1/|v1-v2| (phi) or K = |v1-v2| (psi), i.e. eq:mass_surface2 with lp = l1', l = l2',
+# with K = 1/|v1-v2| (phi) or K = |v1-v2| (psi), i.e. the boundary tensors of the paper with lp = l1', l = l2',
 # for the simulations with MatrixBUG3D_gFP_script.jl. The other four faces follow by symmetry, see InhomoDirichlet.BoundaryTensors3D_Rosbluth_Symm.
 # (The tensors for rosenbluth_convergence/ are computed by boundarytensors3D_full.jl.)
 #

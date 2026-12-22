@@ -15,8 +15,8 @@ module Coefficients
 		return rho
 	end
 
-	# Integral ∫f dv = Σ_{i1,i2} X_{i1} S_{i1,i2} ∫V_{i2} dv on the grid in x, size (Nx,Ny,Nz,1) (sec:discrete_x). The integrals
-	# intV = ∫V_{i2} dv are computed from the 1D integrals of the B-splines (eq:rho_vintegral)
+	# Integral ∫f dv = Σ_{i1,i2} X_{i1} S_{i1,i2} ∫V_{i2} dv on the grid in x, size (Nx,Ny,Nz,1). The integrals
+	# intV = ∫V_{i2} dv are computed from the 1D integrals of the B-splines
 	function compute_rho_tenop(f::Structs.fSVD3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D)
 
 		S = f.S; X = f.X; Vcoefs = f.Vcoefs
@@ -60,7 +60,7 @@ module Coefficients
 	end
 
 	# Electric field E = -∇_x u of f, size (3,Nx,Ny,Nz,1), where u solves the Poisson equation -Δ_x u = κ ∫f dv - κ
-	# (eq:vlaspoisfokkplanck_normalized, where κ = -1). The last term is the constant background of opposite charge.
+	# (normalized VPFP equation, where κ = -1). The last term is the constant background of opposite charge.
 	# For the advection tests, E can be replaced in each direction by 1 ("ones") or 0 ("zeros"); the default "off" gives the
 	# electric field of the VPFP equation
 	function compute_E_tenop(f::Structs.fSVD3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D,
@@ -93,7 +93,7 @@ module Coefficients
 	end
 
 	# Collision term in the K-step, g1_{i2'} = Σ_{i2,j2} K_{i2} K_{j2} <V_{i2'},C[V_{i2},V_{j2}]> with K_{i2} = Σ_{i1} X_{i1} S_{i1,i2}
-	# (eq:K-equations), size (Nx,Ny,Nz,r). (X1,S1) belong to the first argument of C, (X2,S2) to the Rosenbluth potentials
+	# size (Nx,Ny,Nz,r). (X1,S1) belong to the first argument of C, (X2,S2) to the Rosenbluth potentials
 	function compute_g1_tenop(X1::Array{Float64,4},X2::Array{Float64,4},e5::Array{Float64,3},S1::Matrix{Float64},S2::Matrix{Float64})
 		(N1,N2,N3,r) = size(X1)
 		g1 = zeros(N1,N2,N3,r)
@@ -108,8 +108,8 @@ module Coefficients
 	end
 
 	# Collision term in the L-step, g2_{i1'} = Σ_{i1,j1} <X_{i1'},X_{i1} X_{j1}> C[L_{i1},L_{j1}] with L_{i1} = Σ_{i2} S_{i1,i2} V_{i2}
-	# (eq:L-equations), projected onto the B-splines as in eq:L-equations2, size (Nvx,Nvy,Nvz,r). C is bilinear, so that C[L,L]
-	# is computed from CVV = C[V,V], which contains the minus sign in front of the collision term in eq:L-equations2
+	# projected onto the B-splines, size (Nvx,Nvy,Nvz,r). C is bilinear, so that C[L,L]
+	# is computed from CVV = C[V,V], which contains the minus sign in front of the collision term in the L-step for the B-spline coefficients
 	function compute_g2_tenop(CVV::Array{Float64,5},e6::Array{Float64,3},S1::Matrix{Float64},S2::Matrix{Float64})
 
 		TensorOperations.@tensor begin
@@ -120,7 +120,7 @@ module Coefficients
 		return g2
 	end
 
-	# Collision term in the S-step (eq:S-equations), size (r,r):
+	# Collision term in the S-step, size (r,r):
 	# g3_{i1',i2'} = Σ_{i1,i2,j1,j2} S_{i1,i2} S_{j1,j2} <X_{i1'},X_{i1} X_{j1}> <V_{i2'},C[V_{i2},V_{j2}]>
 	function compute_g3_tenop(S1::Matrix{Float64},S2::Matrix{Float64},e6::Array{Float64,3},e5::Array{Float64,3})
 

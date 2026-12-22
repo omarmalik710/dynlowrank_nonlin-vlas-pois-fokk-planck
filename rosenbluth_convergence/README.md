@@ -37,74 +37,39 @@ number of threads (4.0× on 4 threads locally).
 | 80 | 26 GB | 52 GB | ~ 28 GB | ~ 32 GB | 22 h |
 | total | | **≈ 74 GB** | | | |
 
-- Stage 1 runs one job per potential ($\varphi$, $\psi$) and holds that tensor in memory.
+- Stage 1 holds one tensor in memory at a time. `POTENTIALS=phi` or `POTENTIALS=psi` computes only
+  one of them (default `phi,psi`), so the two can run in parallel. Tensors that already exist are skipped.
+- Stage 1 uses the Julia threads for the quadrature; stage 2 uses them and the BLAS threads.
 - Stage 2 memory-maps one tensor at a time and reads it once (one matrix product for all six
   faces). The Fourier part is small: the padded grid at $N_v = 80$ has $240^3$ points.
 
-## Running on the cluster
+The stored results for $N_v = 48, 64, 80$ were computed on a cluster.
 
-Placeholder: `<bt dir>` is the directory for the boundary tensors (≈ 74 GB, e.g. on scratch).
+## Running
 
-### 1. Adapt the job scripts
-
-Clone the repository on the cluster and adapt the `#SBATCH` lines of `cluster/boundarytensors.sbatch` and
-`cluster/poisson.sbatch` (partition, account, e-mail address, CPUs, memory, time limit). Stage 1 uses all
-CPUs as Julia threads, stage 2 uses them as BLAS and Julia threads. Julia gets a `--heap-size-hint` of 85 %
-of the job memory. Logs are written to `results/logs/<job name>-<job id>.out`.
-
-### 2. Set up Julia (once)
-
-Julia 1.13 must be on the PATH; another executable can be set with `JULIA=...`. In `rosenbluth_convergence/`:
+From the repository root, with `<bt dir>` the directory for the boundary tensors (≈ 74 GB for all $N_v$;
+default `saveddata/boundarytensors_full`):
 
 ```bash
-julia --project=cluster -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
+for n in 16 24 32; do julia --project=. -t 4 boundarytensors3D_full.jl $n <bt dir>; done
+for n in 16 24 32; do
+  BOUNDARYTENSOR_DIR=<bt dir> RESULTS_CSV=results_new/convergence_N$n.csv \
+    julia --project=. -t 4 poisson3D_fourier-vs-bsplines.jl $n
+done
+julia --project=. rosenbluth_convergence/plot_convergence.jl $PWD/results_new/*.csv
 ```
 
-### 3. Smoke test (a few minutes)
+`RESULTS_CSV` is appended to, so point it to a new file to keep the CSV files in `results/`. To plot
+the stored results:
 
 ```bash
-bash cluster/submit.sh <bt dir> 16 24
-```
-
-Check `results/logs/` and `results/convergence_N16.csv`, `results/convergence_N24.csv`.
-
-### 4. Submit all $N_v$
-
-```bash
-bash cluster/submit.sh <bt dir>
-```
-
-For every $N_v$ this submits two stage-1 jobs ($\varphi$ and $\psi$ in parallel) and stage 2 (with
-`--dependency=afterok` on both). Stage 1
-skips tensors that already exist, so a job that failed or hit the time limit is simply resubmitted
-with the same command (or `bash cluster/submit.sh <bt dir> 80`).
-
-### 5. Plot
-
-With an environment that provides PyPlot, e.g. the one in the repository root:
-
-```bash
-julia --project=.. plot_convergence.jl
+julia --project=. rosenbluth_convergence/plot_convergence.jl
 ```
 
 This writes `figs/rosenbluth_convergence.{svg,pdf,png}` (one panel per quantity, errors versus
-$N_v$, dotted lines with the expected B-spline orders) and `results/rosenbluth_convergence_slopes.csv`.
-
-## Running locally
-
-From the repository root:
-
-```bash
-for n in 16 24 32; do julia --project=. -t 4 boundarytensors3D_full.jl $n; done   # writes to saveddata/boundarytensors_full
-for n in 16 24 32; do
-  RESULTS_CSV=results_local/convergence_N$n.csv julia --project=. -t 4 poisson3D_fourier-vs-bsplines.jl $n
-done
-julia --project=. rosenbluth_convergence/plot_convergence.jl $PWD/results_local/*.csv
-```
-
-`RESULTS_CSV` is appended to, so point it to a new file to keep the CSV files in `results/`. Note that
-`plot_convergence.jl` always overwrites `figs/rosenbluth_convergence.*`. With `PLOTS=1`,
-`poisson3D_fourier-vs-bsplines.jl` also writes slices of the potentials to `figs/*_N<N_v>.{svg,pdf,png}`.
+$N_v$, dotted lines with the expected B-spline orders) and `rosenbluth_convergence_slopes.csv` next to
+the first CSV file. With `PLOTS=1`, `poisson3D_fourier-vs-bsplines.jl` also writes slices of the
+potentials to `figs/*_N<N_v>.{svg,pdf,png}`.
 
 ## Normalization
 
@@ -120,7 +85,5 @@ errors do not depend on this factor.
 | `../poisson3D_fourier-vs-bsplines.jl` | stage 2: B-spline and Fourier solutions and errors (`<N_v>` argument) |
 | `../inhomodirichlet.jl` | `BoundaryTensors3D_Rosbluth_Face`, `load_boundarytensors_rosbluth_full`, `compute_boundcoefs!` for one face |
 | `../splines.jl` | `integrate_bsplines_gaussquad2_threaded!` (multithreaded 5D quadrature) |
-| `cluster/` | Julia environment, SLURM scripts for both stages, `submit.sh` |
 | `plot_convergence.jl` | figure and slopes from `results/convergence_N*.csv` |
 | `results/` | errors for all $N_v$ and fitted slopes |
-| `figs/` | convergence figure and slices of the potentials for $N_v = 64$ |

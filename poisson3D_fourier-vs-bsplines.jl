@@ -181,7 +181,7 @@ function radius3D(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64})
 end
 
 # Exact potentials φ(r) and ψ(r), r = |v|, of the Gaussian, with phi = -1/(4pi) int f(w)/|v-w| dw and psi = -1/(8pi) int |v-w| f(w) dw, i.e. for
-# Δφ = f as in the solver. The potentials in eq:rosenbluths_convols (Δφ = 4πf) are 4π times larger
+# Δφ = f as in the solver. The potentials of the paper (Δφ = 4πf) are 4π times larger
 function phi_gauss_true(r::Float64,gamm::Float64)
     r == 0.0 && return -sqrt(gamm)/(2*pi^1.5)
     return -erf(sqrt(gamm)*r)/(4*pi*r)

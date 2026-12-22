@@ -39,7 +39,7 @@ module Fourier
 
 	FourierCoefsGrad = Union{FourierCoefsGrad1D,FourierCoefsGrad3D}
 
-    # Factors in Fourier space for gradient, Hessian and Poisson equation on the given domain in x (sec:discrete_x)
+    # Factors in Fourier space for gradient, Hessian and Poisson equation on the given domain in x
     function init_fouriercoefs(Domain::Structs.xDomain)
 		FourierCoefsGradient = init_gradient(Domain)
 		FourierCoefsHessian = init_hessian(Domain)
@@ -281,7 +281,7 @@ module Fourier
     	return E
     end
 
-    # Electric field E = -∇_x u from the Poisson equation -Δ_x u = rho (eq:vlaspoisfokkplanck_normalized), size (3,Nx,Ny,Nz,r).
+    # Electric field E = -∇_x u from the Poisson equation -Δ_x u = rho of the normalized VPFP equation, size (3,Nx,Ny,Nz,r).
     # The mean value of rho is ignored
     function solve_poisson(rho::Array{Float64,4},FourierCoefsPoisson::FourierCoefsPoiss3D)
 

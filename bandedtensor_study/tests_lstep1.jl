@@ -1,4 +1,4 @@
-# Correctness tests for kernel (A) (contraction order of eq:colltermLstep1) vs. dense @tensor.
+# Correctness tests for kernel (A) (contraction order of procedure (A)) vs. dense @tensor.
 include(joinpath(@__DIR__, "common.jl"))
 using Test
 Random.seed!(3)

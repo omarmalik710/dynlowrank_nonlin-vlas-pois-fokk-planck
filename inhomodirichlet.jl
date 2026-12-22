@@ -9,7 +9,7 @@ module InhomoDirichlet
     using ..JLD
     using Mmap
 
-    # 5D boundary tensors T_{l',l,k1,k2,k3} (eq:mass_surface2) for φ or ψ, size (N_v,N_v,N_v,N_v,N_v), without the factor c, which is
+    # 5D boundary tensors T_{l',l,k1,k2,k3} for φ or ψ, size (N_v,N_v,N_v,N_v,N_v), without the factor c, which is
     # passed to compute_boundcoefs!. T_xy0 and T_xyN belong to the faces v_z = v_min and v_z = v_max. The other four faces follow by
     # symmetry for the same B-splines in all directions (the paper uses the face v_x = -v_max as example)
     struct BoundaryTensors3D_Rosbluth_Symm
@@ -80,10 +80,10 @@ module InhomoDirichlet
         return (BoundaryTensors3D_Rosbluth_Face(Tphi),BoundaryTensors3D_Rosbluth_Face(Tpsi))
     end
 
-    # Coefficients of the boundary B-splines of u = φ_{i} or ψ_{i} (sec:boundarycoefs), written into the boundary entries of outcoefs,
-    # for the boundary values u(v) = c ∫ A(|v-v'|) f_{i}(v') dv' (eq:poisson_vspace), where incoefs are the B-spline coefficients of f_{i}.
-    # For each of the six faces, the right-hand side d_{l',l} = Σ_{k1,k2,k3} T_{l',l,k1,k2,k3} f_{k1,k2,k3} (eq:mass_surface2) is computed,
-    # then the mass matrix system (M⊗M) u = c d is solved (eq:mass_surface). In the paper, c is part of T and d
+    # Coefficients of the boundary B-splines of u = φ_{i} or ψ_{i}, written into the boundary entries of outcoefs,
+    # for the boundary values u(v) = c ∫ A(|v-v'|) f_{i}(v') dv', where incoefs are the B-spline coefficients of f_{i}.
+    # For each of the six faces, the right-hand side d_{l',l} = Σ_{k1,k2,k3} T_{l',l,k1,k2,k3} f_{k1,k2,k3} is computed,
+    # then the mass matrix system (M⊗M) u = c d is solved. In the paper, c is part of T and d
     function compute_boundcoefs!(outcoefs::AbstractArray{Float64,4},incoefs::AbstractArray{Float64,4},BoundTensors::InhomoDirichlet.BoundaryTensors3D_Rosbluth_NoSymm,GalerkinMatrices::mySplines.GalerkinMatrices3D,c::Float64)
 
         T_xy0 = BoundTensors.T_xy0
@@ -256,7 +256,7 @@ module InhomoDirichlet
         outcoefs[end,end,end,:] = outcoefs_NNN
     end
 
-    # Solves the Poisson equations with inhomogeneous Dirichlet boundary conditions (eq:inhomopoisson_tensorsys) for all r right-hand sides.
+    # Solves the Poisson equations with inhomogeneous Dirichlet boundary conditions (tensor linear system for the inner coefficients) for all r right-hand sides.
     # On entry, coefs contains the boundary coefficients (compute_boundcoefs!); its inner entries are overwritten with the solution.
     # rhs_ininin is the right-hand side without the boundary term b, coefs_init is the initial value of the CG method
     function solve_inhomogenous_poisson!(coefs::AbstractArray{Float64,4},rhs_ininin::AbstractArray{Float64,4},GalerkinMatrices_v::mySplines.GalerkinMatrices3D,coefs_init::AbstractArray{Float64,4},apply_op::Function,tol::Float64,maxiters::Int64)
@@ -266,7 +266,7 @@ module InhomoDirichlet
         end
     end
 
-    # The same for a single right-hand side i2: subtracts the boundary term b and calls the CG method (alg:conjgrad_tensorsys)
+    # The same for a single right-hand side i2: subtracts the boundary term b and calls the CG method for tensor linear systems
     function solve_inhomogenous_poisson!(i2::Int64,coefs::AbstractArray{Float64,4},rhs_ininin::AbstractArray{Float64,4},GalerkinMatrices::mySplines.GalerkinMatrices3D,coefs_init::AbstractArray{Float64,4},apply_op::Function,tol::Float64,maxiters::Int64)
 
         (Nx,Ny,Nz,_) = size(coefs)
@@ -304,7 +304,7 @@ module InhomoDirichlet
         coefs[2:Nx-1,2:Ny-1,2:Nz-1,i2] .= mySplines.conjugate_gradient(coefs_init[:,:,:,i2],rhs_i2,GalerkinMatrices;apply_operator=apply_op,tol=tol,maxiters=maxiters)
     end
 
-    # Boundary term b_{l1',l2',l3'} on the right-hand side of eq:inhomopoisson_tensorsys, size (Nx-2,Ny-2,Nz-2): the operator
+    # Boundary term b_{l1',l2',l3'} on the right-hand side of the tensor linear system for the inner coefficients, size (Nx-2,Ny-2,Nz-2): the operator
     # S⊗M⊗M + M⊗S⊗M + M⊗M⊗S applied to the coefficients u of the boundary B-splines, i.e. the sum over the 6 faces, 12 edges and
     # 8 corners (names as in assign_boundcoefs!)
     function compute_boundterm_poisson(u_inin0::AbstractMatrix{Float64},u_ininN::AbstractMatrix{Float64},u_in0in::AbstractMatrix{Float64},u_inNin::AbstractMatrix{Float64},

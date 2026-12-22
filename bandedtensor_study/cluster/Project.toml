@@ -1,7 +1,0 @@
-[deps]
-BSplineKit = "093aae92-e908-43d7-9660-e50ee39d5a0a"
-TensorOperations = "6aa20fa7-93e2-5fca-9bc0-fbd0db3c71a2"
-
-[compat]
-BSplineKit = "=0.19.3"
-TensorOperations = "=5.8.4"

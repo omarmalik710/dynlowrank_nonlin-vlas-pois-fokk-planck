@@ -7,11 +7,11 @@ Prototype of N-mode "group-banded" tensors and banded kernels for
     vproj: out[ip1,i1,j1]         = Σ dtilde[lp1,lp2,lp3,ip1] * (v-term)[lp1,lp2,lp3,i1,j1]
 
 where T1, T2, T3 are 3-mode banded Galerkin tensors (BSplineKit `BandedTensor3D`, or
-`PermutedDimsArray`s of them). These are the contractions in eq:colltermLstep1 and
-eq:colltermLstep2 of the paper, with dtilde = d̃, dbar = d̄, out = d, and the indices
+`PermutedDimsArray`s of them). These are the contractions of procedures (A) and (B)
+for evaluating the collision term in the paper, with dtilde = d̃, dbar = d̄, out = d, and the indices
 lp1, lp2, lp3 = ℓ'1, ℓ'2, ℓ'3, l1, l2, l3 = ℓ1, ℓ2, ℓ3, k1, k2, k3 = k1, k2, k3 and i1, j1 (ranks).
 In the collision term, d̃ contains the B-spline coefficients of V (or L) and d̄ those of φ or ψ;
-the tensors T^{s1,s2,s3} for each term are given by eq:colltermL.
+the tensors T^{s1,s2,s3} for each term are those of the collision term of the L-step.
 
 A tensor is *group-banded* when its modes are split into
   * band groups: sets of modes that are mutually banded. One mode is the anchor; every
@@ -23,11 +23,11 @@ axis per non-anchor mode, next to the free axes. `BandedTensor3D` is the special
 a single group of three modes.
 
 Three kernels are provided:
-  (A) `apply_tensor_kron_v_lstep1!`. The contraction order of eq:colltermLstep1 in
+  (A) `apply_tensor_kron_v_lstep1!`. The contraction order of procedure (A) in
       the paper: the banded X and Y of (B), then a dense N⁴rs intermediate
       W = Σ_{k2,l3} Y X (the band structure is lost here), then T1 applied to W.
   (B) `apply_tensor_kron_v_banded!` / `_vproj_banded!`. The contraction order of
-      eq:colltermLstep2: group-banded intermediates X (1 group), Y (1 group) and P (2 groups).
+      procedure (B): group-banded intermediates X (1 group), Y (1 group) and P (2 groups).
   (C) `apply_tensor_kron_v_fused!` / `_vproj_fused!`. These work matrix-free on local
       w³ patches, reusing partial products per (lp2,lp3), and store no large intermediates.
 """
@@ -434,7 +434,7 @@ function apply_tensor_kron_vproj_banded(dtilde, dbar, T1, T2, T3; kwargs...)
 end
 
 # =====================================================================================
-# Kernel (A): contraction order of eq:colltermLstep1
+# Kernel (A): contraction order of procedure (A)
 #   Y[i1,l3,d2,lp2,l1]     = Σ_l2 T2[lp2,l2,k2(d2)] dtilde[l1,l2,l3,i1]   (banded, as in (B))
 #   X[j1,k1,k2,d3,lp3]     = Σ_k3 T3[lp3,l3(d3),k3] dbar[k1,k2,k3,j1]     (banded, as in (B))
 #   W[i1,l1,j1,k1,lp2,lp3] = Σ_{k2,l3} Y X                                (dense: N⁴ r s)
@@ -478,7 +478,7 @@ end
 
 """
 In-place, accumulating version of `apply_tensor_kron_v_tenop!` that follows the
-contraction order of eq:colltermLstep1: kernel (A). Stores the dense N⁴rs intermediate W.
+contraction order of procedure (A): kernel (A). Stores the dense N⁴rs intermediate W.
 """
 function apply_tensor_kron_v_lstep1!(output::AbstractArray{Float64,5}, dtilde, dbar, T1, T2, T3;
                                      plan::KronBandedPlan = KronBandedPlan(T1, T2, T3), counter = nothing)

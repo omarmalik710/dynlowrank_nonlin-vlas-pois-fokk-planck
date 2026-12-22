@@ -15,7 +15,7 @@ module TwoParticle
     ### f update, 1D and 3D ###
         # One time step dt of the fixed-rank BUG integrator in 1D1V without collision term (bases not augmented). Returns f at the new time.
         # Splitting into K-, L- and S-steps: the K- and L-steps start from f and are independent of each other; the S-step uses the new bases
-        # with the initial value S(t0) = M S⁰ Nᵀ, where M = <X̂,X⁰>, N = <V̂,V⁰> (eq:Sstep)
+        # with the initial value S(t0) = M S⁰ Nᵀ, where M = <X̂,X⁰>, N = <V̂,V⁰>
         function updatef_BUG_fixedrank(f::Structs.fSVD1D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad1D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss1D,
                                        GalerkinMatrices_v::mySplines.GalerkinMatrices1D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals1D,
                                        integrator::Function,dt::Float64;advection_v="off"::String)
@@ -38,7 +38,7 @@ module TwoParticle
         end
 
         # One time step dt of the fixed-rank BUG integrator in 3D3V, written into fnew. As updatef_BUG_adaptrank!, but the bases are not augmented
-        # with the old ones (eq:thinQR with r instead of 2r columns) and the rank is not truncated
+        # with the old ones (with r instead of 2r columns) and the rank is not truncated
         function updatef_BUG_fixedrank!(fnew::Structs.fSVD3D,f::Structs.fSVD3D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss3D,
                                         GalerkinMatrices_v::mySplines.GalerkinMatrices3D,BoundaryTensorsPhi::InhomoDirichlet.BoundaryTensors3D,BoundaryTensorsPsi::InhomoDirichlet.BoundaryTensors3D,
                                         GalerkinTensors_v::mySplines.GalerkinTensors3D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D, ConjGradParams_XVupdate::mySplines.ConjugateGradientParameters,
@@ -60,9 +60,9 @@ module TwoParticle
             fnew.S = Snew
         end
 
-        # One time step dt of the rank-adaptive BUG integrator for the VPFP equation (sec:BUG_general, sec:BUG_VPFP), written into fnew.
+        # One time step dt of the rank-adaptive BUG integrator for the VPFP equation, written into fnew.
         # Splitting into K-, L- and S-steps: the K- and L-steps start from f and are independent of each other; the S-step uses the new bases
-        # with the initial value S(t0) = M S⁰ Nᵀ, where M = <X̂,X⁰>, N = <V̂,V⁰> (eq:Sstep).
+        # with the initial value S(t0) = M S⁰ Nᵀ, where M = <X̂,X⁰>, N = <V̂,V⁰>.
         # Finally, the rank 2r of the augmented bases is truncated with the tolerance tol_rank. knudsInv is 4π/Kn (see README).
         # All coefficients of a step (E, e1,...,e6, g1, g2, g3) are evaluated once with the initial value of the step and kept fixed during
         # the time integration, whereas E, e4, g1, g2, g3 in the paper depend on the current K, L or S
@@ -100,7 +100,7 @@ module TwoParticle
         end
 
     ### Compute coefficients, 1D and 3D ###
-        # Coefficients of the K- and L-steps in 1D1V: e1, e2, E and e3, e4 (eq:K-equations, eq:L-equations)
+        # Coefficients of the K- and L-steps in 1D1V: e1, e2, E and e3, e4
         function compute_coefficients_XVupdate(f::Structs.fSVD1D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad1D,
                                                FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss1D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals1D;
                                                advection_v="off"::String)
@@ -133,7 +133,7 @@ module TwoParticle
             return (CoefsXupdate,CoefsVupdate)
         end
 
-        # Coefficients of the K-step (e1, e2, E, g1; eq:K-equations) and of the L-step (e3, e4, g2; eq:L-equations) in 3D3V. The Rosenbluth potentials of
+        # Coefficients of the K-step (e1, e2, E, g1) and of the L-step (e3, e4, g2) in 3D3V. The Rosenbluth potentials of
         # all V_{i2} are computed first and overwrite phicoefs and psicoefs; they give CVV = C[V,V], which both steps share. The terms are
         #   e5 = <V,C[V,V]>, e6 = <X,XX>, g1 = Σ K K e5, g2 = Σ e6 C[L,L]
         function compute_coefficients_XVupdate(f::Structs.fSVD3D,phicoefs::Structs.RosbluthCoefs,psicoefs::Structs.RosbluthCoefs,
@@ -168,7 +168,7 @@ module TwoParticle
             return (CoefsXupdate,CoefsVupdate)
         end
 
-        # Coefficients e1, e2, e3, e4 of the S-step in 1D1V (eq:S-equations)
+        # Coefficients e1, e2, e3, e4 of the S-step in 1D1V
         function compute_coefficients_Supdate(f::Structs.fSVD1D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad1D,
                                               FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss1D,SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals1D;
                                               advection_v="off"::String)
@@ -197,7 +197,7 @@ module TwoParticle
             return CoefsSupdate
         end
 
-        # Coefficients e1, e2, e3, e4, g3 of the S-step in 3D3V (eq:S-equations) for f with the bases X̂, V̂ and the initial value of the S-step. The
+        # Coefficients e1, e2, e3, e4, g3 of the S-step in 3D3V for f with the bases X̂, V̂ and the initial value of the S-step. The
         # Rosenbluth potentials overwrite phicoefs and psicoefs. Here, e5 = <V,C[V,V]> is computed directly, since CVV itself is not needed
         function compute_coefficients_Supdate(f::Structs.fSVD3D,phicoefs::Structs.RosbluthCoefs,psicoefs::Structs.RosbluthCoefs,
                                               FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,FourierCoefsPoisson_x::Fourier.FourierCoefsPoiss3D,
@@ -242,7 +242,7 @@ module TwoParticle
             return output
         end
 
-        # K-step in 3D: solves eq:K-equations from K(t0) = X⁰ S⁰ over the time dt and computes an orthonormal basis X̂ of K(t1) by a QR
+        # K-step in 3D: solves the K-step equations from K(t0) = X⁰ S⁰ over the time dt and computes an orthonormal basis X̂ of K(t1) by a QR
         # decomposition. Returns X̂ and M = <X̂,X⁰>
         function updateX_fixedrank(f::Structs.fSVD3D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,
                                    CoefsXupdate::Structs.CoefficientsXupdate3D,integrator::Function,dt::Float64,knudsInv::Float64)
@@ -263,7 +263,7 @@ module TwoParticle
             return output
         end
 
-        # K-step with basis augmentation: as updateX_fixedrank, but X̂ is an orthonormal basis of [K(t1), X⁰] with 2r functions (eq:thinQR)
+        # K-step with basis augmentation: as updateX_fixedrank, but X̂ is an orthonormal basis of [K(t1), X⁰] with 2r functions
         function updateX_adaptrank(f::Structs.fSVD3D,FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,
                                    CoefsXupdate::Structs.CoefficientsXupdate3D,integrator::Function,dt::Float64,knudsInv::Float64)
 
@@ -301,8 +301,8 @@ module TwoParticle
             return output
         end
 
-        # L-step in 3D: solves eq:L-equations from L(t0) = V⁰ S⁰ᵀ over the time dt and computes an orthonormal basis V̂ of L(t1) by a QR
-        # decomposition with respect to the mass matrix (alg:U-orthonormal_basis). Returns the B-spline coefficients of V̂ and N = <V̂,V⁰>
+        # L-step in 3D: solves the L-step equations from L(t0) = V⁰ S⁰ᵀ over the time dt and computes an orthonormal basis V̂ of L(t1) by a QR
+        # decomposition with respect to the mass matrix. Returns the B-spline coefficients of V̂ and N = <V̂,V⁰>
         function updateV_fixedrank(f::Structs.fSVD3D,GalerkinMatrices_v::mySplines.GalerkinMatrices3D,
                                    SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D,CoefsVupdate::Structs.CoefficientsVupdate3D,
                                    integrator::Function,dt::Float64,knudsInv::Float64)
@@ -322,7 +322,7 @@ module TwoParticle
             return output
         end
 
-        # L-step with basis augmentation: as updateV_fixedrank, but V̂ is an orthonormal basis of [L(t1), V⁰] with 2r functions (eq:thinQR)
+        # L-step with basis augmentation: as updateV_fixedrank, but V̂ is an orthonormal basis of [L(t1), V⁰] with 2r functions
         function updateV_adaptrank(f::Structs.fSVD3D,GalerkinMatrices_v::mySplines.GalerkinMatrices3D,
                                    SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals3D,CoefsVupdate::Structs.CoefficientsVupdate3D,
                                    integrator::Function,dt::Float64,knudsInv::Float64)
@@ -343,7 +343,7 @@ module TwoParticle
             return output
         end
 
-        # S-step in 1D (no collision term): solves eq:S-equations from the initial value f.S over the time dt
+        # S-step in 1D (no collision term): solves the S-step equations from the initial value f.S over the time dt
         function updateS(f::Structs.fSVD1D,CoefsSupdate::Structs.CoefficientsSupdate1D,integrator::Function,dt::Float64)
 
             Snew = integrator(S_in->Sstep_BUG(S_in,CoefsSupdate,f.kap,f.m),f.S,dt)
@@ -351,7 +351,7 @@ module TwoParticle
             return Snew
         end
 
-        # S-step in 3D: solves eq:S-equations from the initial value f.S = M S⁰ Nᵀ over the time dt
+        # S-step in 3D: solves the S-step equations from the initial value f.S = M S⁰ Nᵀ over the time dt
         function updateS(f::Structs.fSVD3D,CoefsSupdate::Structs.CoefficientsSupdate3D,integrator::Function,dt::Float64,knudsInv::Float64)
 
             S = f.S
@@ -363,7 +363,7 @@ module TwoParticle
         end
 
     ### K-, L- and S-steps, 1D and 3D ###
-        # Right-hand side of the K-step in 1D, -∂_x K e1ᵀ - κ/m E K e2ᵀ (eq:K-equations without collision term)
+        # Right-hand side of the K-step in 1D, -∂_x K e1ᵀ - κ/m E K e2ᵀ (without collision term)
         function Kstep(K::AbstractMatrix{Float64},FourierCoefsGradient_x::Fourier.FourierCoefsGrad1D,
                        CoefsXupdate::Structs.CoefficientsXupdate1D,kappa::Int64,m::Float64)
 
@@ -379,7 +379,7 @@ module TwoParticle
             return rhs
         end
 
-        # Right-hand side of eq:K-equations, size (Nx,Ny,Nz,r):
+        # Right-hand side of the K-step, size (Nx,Ny,Nz,r):
         #   ∂_t K_{i2'} = -Σ_{i2} e1_{i2',i2}·∇_x K_{i2} - κ/m Σ_{i2} E·e2_{i2',i2} K_{i2} + κ²/m knudsInv g1_{i2'}
         # The paper has κ = -1 and m = 1. E and g1 are given by CoefsXupdate and not recomputed from K
         function Kstep(K::AbstractArray{Float64,4},FourierCoefsGradient_x::Fourier.FourierCoefsGrad3D,
@@ -405,7 +405,7 @@ module TwoParticle
             return rhs
         end
 
-        # Right-hand side of the L-step in 1D for the B-spline coefficients of L, M⁻¹(-M̄ L e3ᵀ - κ/m M̃ L e4ᵀ) (eq:L-equations2 without collision term)
+        # Right-hand side of the L-step in 1D for the B-spline coefficients of L, M⁻¹(-M̄ L e3ᵀ - κ/m M̃ L e4ᵀ) (without collision term)
         function Lstep(Lcoefs::AbstractMatrix{Float64},GalerkinMatrices_v::mySplines.GalerkinMatrices1D,
                        SplinesDLRintegs_v::mySplines.DynamicalLowRankIntegrals1D,CoefsVupdate::Structs.CoefficientsVupdate1D,
                        kappa::Int64,m::Float64)
@@ -424,7 +424,7 @@ module TwoParticle
             return Minvrhs
         end
 
-        # Right-hand side of the L-step for the B-spline coefficients of L (eq:L-equations2), size (Nvx,Nvy,Nvz,r): solves
+        # Right-hand side of the L-step for the B-spline coefficients of L, size (Nvx,Nvy,Nvz,r): solves
         #   (M⊗M⊗M) ∂_t L_{i1'} = -Σ_{i1} e3_{i1',i1}·(M̄ L_{i1}) - κ/m Σ_{i1} e4_{i1',i1}·(M̃ L_{i1}) + κ²/m knudsInv g2_{i1'}
         # where M̄ L and M̃ L have one component per direction, e.g. (M̄ L)_x = L ×1 M̄ ×2 M ×3 M. The paper has κ = -1 and m = 1. e4 and g2 are
         # given by CoefsVupdate and not recomputed from L
@@ -465,7 +465,7 @@ module TwoParticle
             return Minvrhs
         end
 
-        # Right-hand side of the S-step in 1D, -e3 S e1ᵀ - κ/m e4 S e2ᵀ (eq:S-equations without collision term)
+        # Right-hand side of the S-step in 1D, -e3 S e1ᵀ - κ/m e4 S e2ᵀ (without collision term)
         function Sstep_BUG(S::AbstractMatrix{Float64},CoefsSupdate::Structs.CoefficientsSupdate1D,
                            kappa::Int64,m::Float64)
 
@@ -481,7 +481,7 @@ module TwoParticle
             return rhs
         end
 
-        # Right-hand side of eq:S-equations, size (r,r):
+        # Right-hand side of the S-step, size (r,r):
         #   d/dt S_{i1',i2'} = -Σ_{i1,i2} e3_{i1',i1}·e1_{i2',i2} S_{i1,i2} - κ/m Σ_{i1,i2} e4_{i1',i1}·e2_{i2',i2} S_{i1,i2} + κ²/m knudsInv g3_{i1',i2'}
         # The paper has κ = -1 and m = 1. e4 and g3 are given by CoefsSupdate and not recomputed from S
         function Sstep_BUG(S::Matrix{Float64},CoefsSupdate::Structs.CoefficientsSupdate3D,
@@ -504,7 +504,7 @@ module TwoParticle
         end
 
     ### OTHER FUNCTIONS ###
-    # Truncates the rank of f with the tolerance tol_rank and replaces its factors by the truncated ones (last step in sec:BUG_general)
+    # Truncates the rank of f with the tolerance tol_rank and replaces its factors by the truncated ones (last step of the rank-adaptive BUG integrator)
     function truncate_singular_values!(f::Structs.fSVD3D,tol_rank::Float64)
 
         S = f.S; X = f.X; Vcoefs = f.Vcoefs
@@ -562,7 +562,7 @@ module TwoParticle
     end
 
     # Kernel A(|v-v'|) = 1/|v-v'| of the boundary values of φ, for v = (x1,y1,z1) on the face with constant v_z and v' = (x2,y2,z2) inside the
-    # domain, evaluated on the tensor grid of the given points, size (Nx1,Ny1,Nx2,Ny2,Nz2) (eq:mass_surface2). epsl > 0 smooths the kernel at v = v'
+    # domain, evaluated on the tensor grid of the given points, size (Nx1,Ny1,Nx2,Ny2,Nz2). epsl > 0 smooths the kernel at v = v'
     function phi_kernel(x1::Vector{Float64},y1::Vector{Float64},z1::Float64,x2::Vector{Float64},y2::Vector{Float64},z2::Vector{Float64},epsl::Float64)
         Nx1 = length(x1)
         Ny1 = length(y1)
@@ -585,7 +585,7 @@ module TwoParticle
     phi_kernel(x1::Float64,y1::Vector{Float64},z1::Vector{Float64},x2::Vector{Float64},y2::Vector{Float64},z2::Vector{Float64},epsl::Float64) = permutedims(phi_kernel(y1,z1,x1,y2,z2,x2,epsl),[1,2,5,3,4])
 
     # Kernel A(|v-v'|) = |v-v'| of the boundary values of ψ, for v = (x1,y1,z1) on the face with constant v_z and v' = (x2,y2,z2) inside the
-    # domain, evaluated on the tensor grid of the given points, size (Nx1,Ny1,Nx2,Ny2,Nz2) (eq:mass_surface2). epsl > 0 smooths the kernel at v = v'
+    # domain, evaluated on the tensor grid of the given points, size (Nx1,Ny1,Nx2,Ny2,Nz2). epsl > 0 smooths the kernel at v = v'
     function psi_kernel(x1::Vector{Float64},y1::Vector{Float64},z1::Float64,x2::Vector{Float64},y2::Vector{Float64},z2::Vector{Float64},epsl::Float64)
         Nx1 = length(x1)
         Ny1 = length(y1)
@@ -622,9 +622,9 @@ module TwoParticle
         compute_rosenbluth_potentials_poiss!(phicoefs,psicoefs,Vcoefs,BoundTensorsPhi,BoundTensorsPsi,GalerkinMatrices,phicoefs_init,psicoefs_init,apply_op_phi,apply_op_psi,tolerance,max_iterations)
     end
 
-    # B-spline coefficients of the Rosenbluth potentials φ_{i2}, ψ_{i2} of all V_{i2}, written into phicoefs and psicoefs (eq:Rosenbluth_lowrank2 up to
+    # B-spline coefficients of the Rosenbluth potentials φ_{i2}, ψ_{i2} of all V_{i2}, written into phicoefs and psicoefs (up to
     # the factor 4π, see below): for each potential, the boundary coefficients follow from V (compute_boundcoefs!), then the Poisson
-    # equation is solved for the inner coefficients (eq:inhomopoisson_tensorsys), with right-hand side V for φ and φ for ψ
+    # equation is solved for the inner coefficients, with right-hand side V for φ and φ for ψ
     function compute_rosenbluth_potentials_poiss!(phicoefs::Array{Float64,4},psicoefs::Array{Float64,4},Vcoefs::Array{Float64,4},BoundTensorsPhi::InhomoDirichlet.BoundaryTensors3D,BoundTensorsPsi::InhomoDirichlet.BoundaryTensors3D,
                                                   GalerkinMatrices::mySplines.GalerkinMatrices3D,phicoefs_init::Array{Float64,4},psicoefs_init::Array{Float64,4},apply_op_phi::Function,apply_op_psi::Function,tol_CG::Float64,cg_maxiters::Int64)
 
@@ -643,7 +643,7 @@ module TwoParticle
         # The potentials are normalized such that Δφ = f and Δψ = φ, i.e. φ = -1/(4π)∫f(w)/|v-w|dw and ψ = -1/(8π)∫|v-w|f(w)dw.
         # The potentials of the paper (Δφ = 4πf, Δψ = φ) are 4π times larger; this factor is included in the prefactor
         # 'knudsInv' = 4π/Kn of the collision term, see MatrixBUG3D_gFP_script.jl.
-        # Accordingly, c in eq:poisson_vspace is -1/(4π) for φ and -1/(8π) for ψ instead of -1 and -1/2
+        # Accordingly, c in the boundary values of the potentials is -1/(4π) for φ and -1/(8π) for ψ instead of -1 and -1/2
         c = -1/(4*pi)
         InhomoDirichlet.compute_boundcoefs!(phicoefs,Vcoefs,BoundTensorsPhi,GalerkinMatrices,c)
         rhs_ininin = -mySplines.spttm(Vcoefs,Mvx_in,Mvy_in,Mvz_in)

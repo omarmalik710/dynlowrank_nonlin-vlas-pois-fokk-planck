@@ -1,20 +1,16 @@
-# Exact multiply-add counts and storage of the intermediates of procedures (A) = eq:colltermLstep1
-# and (B) = eq:colltermLstep2, for B-splines (banded T: only the nonzeros of T and the valid band
+# Exact multiply-add counts and storage of the intermediates of procedures (A) and (B)
+# for evaluating the collision term, for B-splines (banded T: only the nonzeros of T and the valid band
 # offsets are used) and for a general basis (dense T). No kernels are run; the formulas count exactly
 # what the instrumented kernels execute and allocate (checked by measure_counts.jl).
 # Storage = entries of all intermediates prescribed by the procedure (coefficients and the
 # N³rs output excluded), in bytes (Float64). (A) general is evaluated slice-wise in (lp2, lp3).
 #   out[lp1,lp2,lp3,i,j] = Σ T1[lp1,l1,k1] T2[lp2,l2,k2] T3[lp3,l3,k3] dtilde[l1,l2,l3,i] dbar[k1,k2,k3,j]
 # The counts are used by measure_counts.jl to check the measured values; they are not plotted.
-# Case sets (T = (T100, T010, T000), r = s), selected with ENV["CASESET"] (default "local"):
-#   local   (24 GB of RAM)     :  N : N = 16:8:128, k = 4, r = 10
-#                                   r : N = 32, k = 4, r ∈ {2, 4, 8, 16, 24, 32}
-#                                   k : N = 32, k ∈ 2:8, r = 10
-#   cluster (cluster/measure.sbatch): N : N ∈ {16, 32, 64, 128, 256}, k = 4, r = 10
-#                                   r : N = 64, k = 4, r ∈ {2, 4, 8, 16, 32}
-#                                   k : N = 64, k ∈ 2:8, r = 10
-#           Variants whose estimated peak memory exceeds 300 GB are excluded (MEMCAP).
-# Writes results/counts.csv (local) or results/counts_cluster.csv.
+# Cases (T = (T100, T010, T000), r = s; 24 GB of RAM):
+#   N : N = 16:8:128, k = 4, r = 10
+#   r : N = 32, k = 4, r ∈ {2, 4, 8, 16, 24, 32}
+#   k : N = 32, k ∈ 2:8, r = 10
+# Writes results/counts.csv.
 include(joinpath(@__DIR__, "common.jl"))
 
 # Number of pairs (ℓ', offset) in the band of G for which the second index lies in 1:n
@@ -46,20 +42,12 @@ function counts(N, order, r, s)
     [("B", B_ops, B_mem), ("A", A_ops, A_mem), ("Bgen", Bg_ops, Bg_mem), ("Agen", Ag_ops, Ag_mem)]
 end
 
-const CASESETS = Dict(
-    "local"   => vcat([("N", N, 4, 10) for N in 16:8:128],
-                      [("r", 32, 4, r) for r in (2, 4, 8, 16, 24, 32)],
-                      [("k", 32, k, 10) for k in 2:8]),
-    "cluster" => vcat([("N", N, 4, 10) for N in (16, 32, 64, 128, 256)],
-                      [("r", 64, 4, r) for r in (2, 4, 8, 16, 32)],
-                      [("k", 64, k, 10) for k in 2:8]))
-# Upper limit of the estimated peak memory per case set (bytes); variants above it are not measured.
-const MEMCAP = Dict("local" => Inf, "cluster" => 300e9)
-const CASESET = get(ENV, "CASESET", "local")
-const CASES = CASESETS[CASESET]
+const CASES = vcat([("N", N, 4, 10) for N in 16:8:128],
+                   [("r", 32, 4, r) for r in (2, 4, 8, 16, 24, 32)],
+                   [("k", 32, k, 10) for k in 2:8])
 
 if abspath(PROGRAM_FILE) == @__FILE__
-open(joinpath(RESULTS, CASESET == "local" ? "counts.csv" : "counts_$CASESET.csv"), "w") do io
+open(joinpath(RESULTS, "counts.csv"), "w") do io
     println(io, "sweep,kernel,N,order,r,s,madds,storage_bytes")
     for (sw, N, k, r) in CASES
         for (ker, ops, mem) in counts(N, k, r, r)
@@ -67,5 +55,5 @@ open(joinpath(RESULTS, CASESET == "local" ? "counts.csv" : "counts_$CASESET.csv"
         end
     end
 end
-println("wrote counts for case set ", CASESET)
+println("wrote results/counts.csv")
 end

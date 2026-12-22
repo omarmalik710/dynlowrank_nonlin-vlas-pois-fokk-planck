@@ -11,7 +11,7 @@ using ..mySplines
 using ..InnerProducts
 
 # 3D counterpart of runtests_bsplines1D: inner products e0 = <u,w>, e1 = <u,v w> and e2 = <u,grad(w)> for Hermite polynomials and
-# gaussians, and the collision term CVV = C[V,V] and its projection e5 = <V,C[V,V]> (eq:colltermL) for quadratic functions V
+# gaussians, and the collision term CVV = C[V,V] and its projection e5 = <V,C[V,V]> for quadratic functions V
 runtests_bsplines3D(;tolerance=1e-4::Float64) = @testset verbose = true "[3D] TESTS FOR B-SPLINES BASIS" begin
 
     @testset "Integrals with Hermite polynomials" begin

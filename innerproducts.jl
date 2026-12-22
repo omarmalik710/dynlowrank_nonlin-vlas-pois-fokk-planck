@@ -18,7 +18,7 @@ module InnerProducts
 		return output
 	end
 
-	# <u_{i'},u_i> over v of functions given by their B-spline coefficients U1, U2 (1D version of eq:integral_vfuncs2)
+	# <u_{i'},u_i> over v of functions given by their B-spline coefficients U1, U2 (1D version)
 	function compute_e0(U1::Matrix{Float64},U2::Matrix{Float64},GalerkinMatrices::mySplines.GalerkinMatrices1D)
 
 		M = GalerkinMatrices.M
@@ -27,7 +27,7 @@ module InnerProducts
 		return output
 	end
 
-	# <u_{i'},u_i> over v of functions given by their B-spline coefficients U1, U2 (eq:integral_vfuncs2), size (r1,r2).
+	# <u_{i'},u_i> over v of functions given by their B-spline coefficients U1, U2, size (r1,r2).
 	# The paper has no symbol e0 for this term; the name only continues the numbering of e1,...,e4
 	function compute_e0_tenop(U1::Array{Float64,4},U2::Array{Float64,4},GalerkinMatrices::mySplines.GalerkinMatrices3D)
 
@@ -50,7 +50,7 @@ module InnerProducts
 	    return e1
 	end
 
-	# e1_{i2',i2} = <V_{i2'},v V_{i2}> over v (eq:K-equations, eq:integral_vfuncs1) for v = (v_x,v_y,v_z), size (3,r1,r2)
+	# e1_{i2',i2} = <V_{i2'},v V_{i2}> over v (K-step) for v = (v_x,v_y,v_z), size (3,r1,r2)
 	function compute_e1_tenop(V1::Array{Float64,4},V2::Array{Float64,4},GalerkinMatrices::mySplines.GalerkinMatrices3D,SplinesDLRintegs::mySplines.DynamicalLowRankIntegrals3D)
 
 		r1 = size(V1)[end]
@@ -81,7 +81,7 @@ module InnerProducts
 	    return e3
 	end
 
-	# e3_{i1',i1} = <X_{i1'},∇_x X_{i1}> over x (eq:L-equations), size (3,r1,r2). The gradient is computed in the Fourier basis
+	# e3_{i1',i1} = <X_{i1'},∇_x X_{i1}> over x (L-step), size (3,r1,r2). The gradient is computed in the Fourier basis
 	function compute_e3_tenop(X1::Array{Float64,4},X2::Array{Float64,4},FourierCoefs3D::Fourier.FourierCoefsGrad3D)
 
 	    r1 = size(X1)[end]
@@ -107,7 +107,7 @@ module InnerProducts
 	    return e2
 	end
 
-	# e2_{i2',i2} = <V_{i2'},∇_v V_{i2}> over v (eq:K-equations, eq:integral_vfuncs1), size (3,r1,r2)
+	# e2_{i2',i2} = <V_{i2'},∇_v V_{i2}> over v (K-step), size (3,r1,r2)
 	function compute_e2_tenop(V1::Array{Float64,4},V2::Array{Float64,4},GalerkinMatrices::mySplines.GalerkinMatrices3D,SplinesDLRintegs::mySplines.DynamicalLowRankIntegrals3D)
 
 		r1 = size(V1)[end]
@@ -144,7 +144,7 @@ module InnerProducts
 	    return e4
 	end
 
-	# e4_{i1',i1} = <X_{i1'},E X_{i1}> over x (eq:L-equations) for the electric field E of size (3,Nx,Ny,Nz,r3), size (3,r1,r2,r3).
+	# e4_{i1',i1} = <X_{i1'},E X_{i1}> over x (L-step) for the electric field E of size (3,Nx,Ny,Nz,r3), size (3,r1,r2,r3).
 	# r3 is the number of electric fields, which is 1 in the solver
 	function compute_e4_tenop(X1::Array{Float64,4},X2::Array{Float64,4},E::Array{Float64,5})
 
@@ -164,7 +164,7 @@ module InnerProducts
 	    return e4
 	end
 
-	# e6_{i1',i1,j1} = <X_{i1'},X_{i1} X_{j1}> over x (<X,XX> in eq:L-equations and eq:S-equations), size (r1,r2,r3).
+	# e6_{i1',i1,j1} = <X_{i1'},X_{i1} X_{j1}> over x (<X,XX> in the L- and S-steps), size (r1,r2,r3).
 	# The paper has no symbol e6 for this term
 	function compute_e6_tenop(X1::Array{Float64,4},X2::Array{Float64,4},X3::Array{Float64,4})
 
@@ -195,8 +195,8 @@ module InnerProducts
 
 	# Adds to d the contraction
 	# d_{l1',l2',l3',i1,j1} = Σ_{l,k} d̃_{l1,l2,l3,i1} d̄_{k1,k2,k3,j1} T1_{l1',l1,k1} T2_{l2',l2,k2} T3_{l3',l3,k3}
-	# in the order of eq:colltermLstep1. Every term of the projected collision term (eq:colltermL) has this form. The order
-	# eq:colltermLstep2, which exploits the band structure of T1, T2, T3, is implemented in groupbandedtensors.jl
+	# in the order of procedure (A). Every term of the collision term of the L-step, projected onto the B-splines, has this form.
+	# Procedure (B), which exploits the band structure of T1, T2, T3, is implemented in groupbandedtensors.jl
 	function apply_tensor_kron_v_tenop!(d::Array{Float64,5},dtilde::AbstractArray{Float64,4},dbar::AbstractArray{Float64,4},T1::mySplines.AbstractBandedTensor,T2::mySplines.AbstractBandedTensor,T3::mySplines.AbstractBandedTensor)
 		TensorOperations.@tensor begin
 			d[lp1,lp2,lp3,i1,j1] += ( (T3[lp3,l3,k3] * dbar[k1,k2,k3,j1]) *
@@ -216,7 +216,7 @@ module InnerProducts
 	end
 
 	# Adds to d the contraction of apply_tensor_kron_v_tenop! multiplied with d̃_{l1',l2',l3',i2'} and summed over l1', l2', l3',
-	# size (r,r,r). Every term of <V,C[V,V]> (last line of eq:integral_vfuncs1) has this form
+	# size (r,r,r). Every term of <V,C[V,V]> (collision term in the K- and S-steps) has this form
 	function apply_tensor_kron_vproj_tenop!(d::AbstractArray{Float64,3},dtilde::AbstractArray{Float64,4},dbar::AbstractArray{Float64,4},T1::mySplines.AbstractBandedTensor,T2::mySplines.AbstractBandedTensor,T3::mySplines.AbstractBandedTensor)
 		TensorOperations.@tensor begin
 			d[ip2,i2,j2] += ( (T3[lp3,l3,k3] * dbar[k1,k2,k3,j2]) *
@@ -225,9 +225,9 @@ module InnerProducts
 		end
 	end
 
-	# Collision term C[V_{i2},V_{j2}] (eq:FP_lowrank) projected onto the B-splines, size (Nvx,Nvy,Nvz,r,r), i.e. eq:colltermL with V instead
+	# Collision term C[V_{i2},V_{j2}] projected onto the B-splines, size (Nvx,Nvy,Nvz,r,r), i.e. the collision term of the L-step with V instead
 	# of L, where phicoefs and psicoefs are the B-spline coefficients of φ_{j2} and ψ_{j2}.
-	# CVV contains the minus sign from the integration by parts, so that it is -1 times the term (C[L,L]) defined in eq:colltermL:
+	# CVV contains the minus sign from the integration by parts, so that it is -1 times the term C[L,L] of the L-step in the paper:
 	#   CVV_{l1',l2',l3',i2,j2} = ∫ B_l' C[V_{i2},V_{j2}] dv = -∫ ∇B_l'·( V_{i2} ∇φ_{j2} - H ψ_{j2} ∇V_{i2} ) dv
 	# This method selects the tensors T^{s1,s2,s3} of the terms: phi1, phi2, phi3 are the components of ∇B_l'·∇φ; in psi11,...,psi33,
 	# the first number is the direction in which B_l' is differentiated, the second one that for V
@@ -312,7 +312,7 @@ module InnerProducts
 	    return CVV
 	end
 
-	# e5_{i2',i2,j2} = <V_{i2'},C[V_{i2},V_{j2}]> over v (eq:K-equations, eq:S-equations, last line of eq:integral_vfuncs1), size (r,r,r),
+	# e5_{i2',i2,j2} = <V_{i2'},C[V_{i2},V_{j2}]> over v (collision term in the K- and S-steps), size (r,r,r),
 	# computed without storing CVV. As in compute_CVV_tenop, the minus sign from the integration by parts is included.
 	# The paper has no symbol e5 for this term. This method selects the tensors T^{s1,s2,s3} of the terms as in compute_CVV_tenop
 	function compute_e5_tenop(Vcoefs::AbstractArray{Float64,4},phicoefs::AbstractArray{Float64,4},psicoefs::AbstractArray{Float64,4},GalerkinTensors::mySplines.GalerkinTensors3D)
@@ -394,7 +394,7 @@ module InnerProducts
 	    return e5
 	end
 
-	# e5_{i2',i2,j2} from the B-spline coefficients of V and the already computed term CVV (last line of eq:integral_vfuncs1)
+	# e5_{i2',i2,j2} from the B-spline coefficients of V and the already computed term CVV
 	function compute_e5_tenop(Vcoefs::AbstractArray{Float64,4},CVV::AbstractArray{Float64,5})
 		TensorOperations.@tensor begin
 			e5[ip2,i2,j2] := Vcoefs[lp1,lp2,lp3,ip2] * CVV[lp1,lp2,lp3,i2,j2] # shape (r,r,r)

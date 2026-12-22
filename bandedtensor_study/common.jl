@@ -39,7 +39,7 @@ dense_vproj(dtilde, dbar, T1, T2, T3) =
 basis_with_N(N, order) = BSplineBasis(BSplineOrder(order), range(-8, 8, length = N - order + 2))
 
 """Galerkin tensors T^{s1,s2,s3} for one direction, with the derivatives of order s1, s2, s3 of B_ℓ', B_ℓ, B_k
-(defined after eq:colltermL). The derivatives of B_k in the collision term are omitted, i.e. T000, T100, T110, T010 take
+(defined with the collision term of the L-step). The derivatives of B_k in the collision term are omitted, i.e. T000, T100, T110, T010 take
 the place of T001, T101, T112, T011 etc.: this changes neither the band structure nor the costs."""
 function galerkin_set(B)
     gt(d) = galerkin_tensor(B, Derivative.(d))
@@ -48,7 +48,7 @@ function galerkin_set(B)
     (; T000, T100, T110, T010)
 end
 
-"""The 12 (T1,T2,T3) combinations from InnerProducts.compute_CVV_tenop (eq:colltermL), with labels (derivatives of B_k omitted, see `galerkin_set`)."""
+"""The 12 (T1,T2,T3) combinations from InnerProducts.compute_CVV_tenop (collision term of the L-step), with labels (derivatives of B_k omitted, see `galerkin_set`)."""
 function collterm_combos(Tx, Ty, Tz)
     [("phi1",  (Tx.T100, Ty.T000, Tz.T000)), ("phi2",  (Tx.T000, Ty.T100, Tz.T000)),
      ("phi3",  (Tx.T000, Ty.T000, Tz.T100)),

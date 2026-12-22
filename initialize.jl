@@ -16,7 +16,7 @@ module Initialize
         return (x,dx,L)
     end
 
-    # Periodic domain in x, 1D (sec:discrete_x)
+    # Periodic domain in x, 1D
     function init_domain_period(x_min::Float64,x_max::Float64,N::Int64)
 
         (x,dx,L) = _init_domain_period(x_min,x_max,N)
@@ -24,7 +24,7 @@ module Initialize
         return domain
     end
 
-    # Periodic domain in x = (x,y,z), 3D (sec:discrete_x), with the limits and number of grid points for each direction
+    # Periodic domain in x = (x,y,z), 3D, with the limits and number of grid points for each direction
     function init_domain_period(comp1_min::Float64,comp1_max::Float64,Ncomp1::Int64,
                                 comp2_min::Float64,comp2_max::Float64,Ncomp2::Int64,
                                 comp3_min::Float64,comp3_max::Float64,Ncomp3::Int64)
@@ -39,7 +39,7 @@ module Initialize
         return domain
     end
 
-    # N_knots equidistant breakpoints on [v_min,v_max], i.e. the distinct knots in eq:knots. N_knots = N_v - k + 2 for N_v B-splines of order k
+    # N_knots equidistant breakpoints on [v_min,v_max], i.e. the distinct knots of the B-splines. N_knots = N_v - k + 2 for N_v B-splines of order k
     function _init_bsplines_knots(v_min::Float64,v_max::Float64,N_knots::Int64)
 
         L = v_max - v_min
@@ -166,7 +166,7 @@ module Initialize
         return fInit_svd
     end
 
-    # Low-rank factors of the initial value f_0(x,v) = funcx(x) funcv(v) in 3D (eq:f_lowrank). f_0 has rank 1; it is written with rank r by adding
+    # Low-rank factors of the initial value f_0(x,v) = funcx(x) funcv(v) in 3D. f_0 has rank 1; it is written with rank r by adding
     # zero columns, which the QR decompositions in x and v turn into orthonormal functions (with zero singular values).
     # Returns (X,Vcoefs,phicoefs,psicoefs,S), where the Rosenbluth potentials are set to zero
     function compute_fInit_svd(xdomain::Structs.xDomain3D,vdomain::Structs.vDomain3D,r::Int64,funcx::Function,funcv::Function,
@@ -237,8 +237,8 @@ module Initialize
         return fx
     end
 
-    # x-dependent factor 1 + α cos(a x) + β cos(b y) + γ cos(c z) of the initial values of linear Landau damping (eq:initialvalue_linearlandau:
-    # α = β = γ, a = b = c) and the two-stream instability (eq:initialvalue_two-stream: γ = 0). α = β = γ = 0 gives a constant in x
+    # x-dependent factor 1 + α cos(a x) + β cos(b y) + γ cos(c z) of the initial values of linear Landau damping (Experiment 2:
+    # α = β = γ, a = b = c) and the two-stream instability (Experiment 3: γ = 0). α = β = γ = 0 gives a constant in x
     function compute_fx(x::Vector{N},y::Vector{N},z::Vector{N},
                         alpha::Real,beta::Real,gamma::Real,a::Real,b::Real,c::Real) where N <: Real
 
@@ -260,7 +260,7 @@ module Initialize
         return fv
     end
 
-    # Maxwellian (m/(2π))^(3/2) exp(-m |v|²/2) in 3D, the v-dependent factor in eq:initialvalue_linearlandau for m = 1
+    # Maxwellian (m/(2π))^(3/2) exp(-m |v|²/2) in 3D, the v-dependent factor of the initial value of linear Landau damping (Experiment 2) for m = 1
     function compute_fv1(vx::Vector{N},vy::Vector{N},vz::Vector{N},m::Real) where N <: Real
 
         Nvx = length(vx)
@@ -275,8 +275,8 @@ module Initialize
         return fv
     end
 
-    # Product over the directions of two Maxwellians shifted by ±v_0 = ±(v0x,v0y,v0z), normalized to mass 1: the v-dependent factor in
-    # eq:initialvalue_two-stream for m = 1 and v0z = 0
+    # Product over the directions of two Maxwellians shifted by ±v_0 = ±(v0x,v0y,v0z), normalized to mass 1: the v-dependent factor of
+    # the initial value of the two-stream instability (Experiment 3) for m = 1 and v0z = 0
     function compute_fv3(vx::Vector{N},vy::Vector{N},vz::Vector{N},
                          v0x::Real,v0y::Real,v0z::Real,m::Real) where N <: Real
 

@@ -57,7 +57,7 @@ init_bsplines_v(Nv_knots,splineorder) = Initialize.init_bsplines(v_min,v_max,Nv_
                                                                  v_min,v_max,Nv_knots,splineorder,
                                                                  Nothing(),Nothing(),Nothing())
 
-# Equilibrium state f_eq(v) (eq:equilibrium_state, eq:equilibrium_experiment1; constant in x) for the mass m and the temperature T
+# Equilibrium state f_eq(v) of Experiment 1 (constant in x) for the mass m and the temperature T
 function compute_fequil(vx::Vector{Float64},vy::Vector{Float64},vz::Vector{Float64},m::Float64,T::Float64)
     vx = reshape(vx,(length(vx),1,1))
     vy = reshape(vy,(1,length(vy),1))

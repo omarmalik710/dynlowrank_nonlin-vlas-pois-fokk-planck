@@ -1,4 +1,4 @@
-# Figure bsplines-vs-general_complexity: complexity of (A) = eq:colltermLstep1 and (B) = eq:colltermLstep2, each for
+# Figure bsplines-vs-general_complexity: complexity of the procedures (A) and (B) for evaluating the collision term, each for
 # B-splines (banded T) and for a general basis (dense T). Only values measured with the instrumented kernels
 # (measure_counts.jl) are plotted.
 # Columns: floating point operations (2 per multiply-add), storage of the intermediates. Rows: N, r, k sweeps.
@@ -9,8 +9,7 @@
 # data at the bottom of each panel and labelled with the exponent.
 #
 # Usage: julia --project=. plot_complexity.jl [name] [measured csv ...]
-#   default: name = bsplines-vs-general_complexity, csv = results/counts_measured.csv (local run)
-#   cluster: julia --project=. plot_complexity.jl bsplines-vs-general_complexity_cluster results/cluster/*.csv
+#   default: name = bsplines-vs-general_complexity, csv = results/counts_measured.csv
 # Writes figs/<name>.{svg,png,pdf}, results/<name>_exponents.csv (fitted log-log slopes) and
 # results/<name>_extrapolated.csv (fit and expected scaling where a variant was not measured).
 ENV["MPLBACKEND"] = "Agg"
